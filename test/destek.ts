@@ -109,11 +109,11 @@ export function girisZinciri(BASE: string, opts: { fail?: boolean } = {}) {
       },
     ],
     [/oauth\/callback\?/, () => redirect(`${BASE}app/login.aspx?code=CODE&state=ST`)],
-    [/app\/login\.aspx\?code=/, () => redirect(`${BASE}app/`, ['.ASPXAUTH=FORMSTICKET; path=/; HttpOnly'])],
+    [/app\/login\.aspx\?code=/, () => redirect(`${BASE}app/`, [`${process.env.TEST_AUTH_COOKIE ?? '.CodEase.Auth'}=FORMSTICKET; path=/; HttpOnly`])],
     [
       /rpc\/Login\/getAuthenticationToken$/,
       (call) => {
-        assert.match(call.headers.cookie, /\.ASPXAUTH=FORMSTICKET/);
+        assert.match(call.headers.cookie, /\.(CodEase\.Auth|ASPXAUTH)=FORMSTICKET/);
         return json({ d: 'ABCDEF0123' });
       },
     ],

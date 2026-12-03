@@ -12,7 +12,7 @@ import { CookieJar } from './cookies.ts';
  *                      sunucu Uri.UnescapeDataString ile açar)
  *     → başarılı: 302 /oauth/callback?code=…&state=… → 302 /app/login.aspx?code=…&state=…
  *       → Login.cs kodu /oauth/token + /oauth/userinfo ile değiştirir, SessionHandler.CreateSession,
- *         .ASPXAUTH çerezi → 302 /app/
+ *         oturum çerezi (.CodEase.Auth / .ASPXAUTH) → 302 /app/
  *     → başarısız: 200, sayfada <div class="ui-message error">
  *   POST /rpc/Login/getAuthenticationToken (çerezle) → 30 günlük Bearer token (RPC/Login.cs:23)
  *
@@ -81,7 +81,7 @@ export async function loginWithPassword(username: string, password: string, opti
     throw new AppError(`Giriş sırasında beklenmeyen yanıt (${posted.status}).`, 502);
   }
 
-  // 3) callback → app/login.aspx?code → .ASPXAUTH → /app/
+  // 3) callback → app/login.aspx?code → oturum çerezi (.CodEase.Auth; eski sürümde .ASPXAUTH) → /app/
   const location = posted.headers.get('location');
 
   if (!location) {
@@ -90,7 +90,7 @@ export async function loginWithPassword(username: string, password: string, opti
 
   const final = await follow(fetchImpl, jar, new URL(location, loginPage.url).toString(), maxRedirects, true);
 
-  if (!jar.has('.ASPXAUTH')) {
+  if (!AUTH_COOKIE_NAMES.some((name) => jar.has(name))) {
     throw new AppError(`Oturum çerezi alınamadı (son adım ${final.status} ${final.url}).`, 502);
   }
 
@@ -166,8 +166,11 @@ export class PasswordAuthenticator implements Authenticator {
   }
 }
 
-/** CodEase Forms Authentication çerezi (web.config'te ad verilmediği için ASP.NET varsayılanı; analysis/01 §1). */
-export const AUTH_COOKIE_NAME = '.ASPXAUTH';
+/**
+ * CodEase oturum çerezi adları. .NET 10 sürümü `.CodEase.Auth` kullanır; eski .NET Framework (4.8) sürümü ASP.NET varsayılanı
+ * `.ASPXAUTH`'tur. Yeni ad önce denenir.
+ */
+export const AUTH_COOKIE_NAMES = ['.CodEase.Auth', '.ASPXAUTH'] as const;
 
 /**
  * Tarayıcıdaki CodEase oturum çerezinden Bearer token üretir: `POST rpc/Login/getAuthenticationToken` çerezle çağrılır
@@ -180,26 +183,36 @@ export async function tokenFromCookie(cookie: string, options: AuthOptions): Pro
 
   if (!raw) throw new AppError('Oturum çerezi boş.', 400);
 
-  const header = raw.includes('=') ? raw : `${AUTH_COOKIE_NAME}=${raw}`;
-  const res = await fetchImpl(`${options.baseUrl}rpc/Login/getAuthenticationToken`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json; charset=utf-8', accept: 'application/json', cookie: header },
-    body: '{}',
-    redirect: 'manual',
-  });
-  const text = await res.text();
+  // Ham değerde çerez adı yoktur: sürüm bilinmediği için iki adı sırayla dene. "ad=değer" verilmişse olduğu gibi gider.
+  const headers = raw.includes('=') ? [raw] : AUTH_COOKIE_NAMES.map((name) => `${name}=${raw}`);
+  let failure: AppError | null = null;
 
-  if (!res.ok) throw new AppError(`Çerezle oturum doğrulanamadı (${res.status}).`, 401);
+  for (const header of headers) {
+    const res = await fetchImpl(`${options.baseUrl}rpc/Login/getAuthenticationToken`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8', accept: 'application/json', cookie: header },
+      body: '{}',
+      redirect: 'manual',
+    });
+    const text = await res.text();
 
-  let token: unknown;
+    if (!res.ok) {
+      failure = new AppError(`Çerezle oturum doğrulanamadı (${res.status}).`, 401);
+      continue;
+    }
 
-  try {
-    token = (JSON.parse(text) as { d?: unknown }).d;
-  } catch {
-    token = undefined;
+    let token: unknown;
+
+    try {
+      token = (JSON.parse(text) as { d?: unknown }).d;
+    } catch {
+      token = undefined;
+    }
+
+    if (typeof token === 'string' && token) return token;
+
+    failure = new AppError('Çerez geçerli bir CodEase oturumuna ait değil.', 401);
   }
 
-  if (typeof token !== 'string' || !token) throw new AppError('Çerez geçerli bir CodEase oturumuna ait değil.', 401);
-
-  return token;
+  throw failure!;
 }
