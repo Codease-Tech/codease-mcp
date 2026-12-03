@@ -757,4 +757,86 @@ export class Yazici {
 
     return { surum: sonra, aktifKalmadi: oncekiDurum === 'Active' && !!kalan && !kalan.surumler.some((s) => s.durum === 'Active') };
   }
+
+  /**
+   * Aktif ya da arşivdeki sürümü deneme (TestMode) durumuna alır. Platform arayüzü gibi önce denetimi çalıştırır.
+   * Editing ve zaten TestMode olan sürüm reddedilir.
+   */
+  async denemeyeAl(surumId: string): Promise<{ surum: Surum }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const oncekiDurum = surum.durum;
+
+    if (surum.durum === 'TestMode') throw new AppError(`v${surum.no} sürümü zaten deneme (TestMode) durumunda.`, 409);
+    if (surum.durum !== 'Active' && surum.durum !== 'Archived') {
+      throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca aktif ya da arşivdeki sürüm deneme durumuna alınır.`, 403);
+    }
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; deneme durumuna alınmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'TestMode' });
+
+    this.gunluk('deneme-yap', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiDurum });
+
+    // Durum değişti; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'TestMode' as const };
+
+    return { surum: sonra };
+  }
+
+  /**
+   * Bir süreçte yeni iş başlatır (platformdaki "başlat" bağlantısıyla aynı çağrı). Başlatılabilir adımlar klasörün
+   * başlatma listesinden (getProcessStartInfo) alınır; birden çok varsa adım adı ister. Form verisi gönderilmez.
+   */
+  async isBaslat(surecId: string, adim?: string): Promise<{ surec: Surec; adim: string; surumId: string; deneme: boolean; isId: string }> {
+    this.acikMi();
+
+    const { surec } = await this.oku.surumler(surecId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const liste = await this.rpc.call<unknown>('Domain', 'getProcessStartInfo', { folderId: surec.klasorId });
+    const adimlar = (Array.isArray(liste) ? liste : [])
+      .map((h) => (h ?? {}) as Record<string, unknown>)
+      .filter((h) => String(h.processId ?? '').toLowerCase() === surec.id.toLowerCase())
+      .map((h) => ({ id: String(h.taskId ?? ''), ad: String(h.taskName ?? ''), surumId: String(h.versionId ?? ''), deneme: h.testMode === true }));
+
+    if (adimlar.length === 0) {
+      throw new AppError(`"${surec.ad}" sürecinde başlatılabilecek adım yok (geçerli sürüm yok ya da başlatıcı adımın formu yok).`, 404);
+    }
+
+    const aranan = adim?.trim().toLowerCase();
+    const secilen = aranan ? adimlar.filter((a) => a.ad.toLowerCase() === aranan || a.id.toLowerCase() === aranan) : adimlar;
+
+    if (secilen.length !== 1) {
+      throw new AppError(
+        `${aranan ? `"${adim}" adlı başlatıcı adım bulunamadı` : 'Birden çok başlatıcı adım var; adim verin'}. Başlatılabilir adımlar: ${adimlar.map((a) => a.ad).join(', ')}.`,
+        400,
+      );
+    }
+
+    const hedef = secilen[0];
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const isId = await this.rpc.call<unknown>('Domain', 'initiateByProcess', { process: surec.id, task: hedef.id, version: hedef.surumId });
+
+    if (typeof isId !== 'string' || isId === '') throw new AppError('Sunucu iş Id\'si döndürmedi; işin başlayıp başlamadığını platformdan kontrol edin.', 502);
+
+    this.gunluk('is-baslat', { surecId: surec.id, surumId: hedef.surumId, adim: hedef.ad, isId });
+
+    return { surec, adim: hedef.ad, surumId: hedef.surumId, deneme: hedef.deneme, isId };
+  }
 }

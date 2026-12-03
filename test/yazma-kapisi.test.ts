@@ -32,11 +32,11 @@ test('yazma kapısı: aktif yapma, silme ve başka her çağrı ağa çıkmadan 
   assert.equal(kayit.length, 0);
 });
 
-test('yazma kapısı: changeState yalnızca state "Active" ya da "Archived" ile geçer; başka durum reddedilir', async () => {
+test('yazma kapısı: changeState yalnızca "Active", "Archived" ya da "TestMode" ile geçer; başka durum reddedilir', async () => {
   const { rpc: inner, kayit } = sahteRpc();
   const rpc = new YazmaRpc(inner);
 
-  for (const state of ['TestMode', 'Editing', 'active', 'archived', undefined]) {
+  for (const state of ['Editing', 'active', 'archived', 'testmode', undefined]) {
     await assert.rejects(rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state }), YasakCagri);
   }
 
@@ -44,7 +44,10 @@ test('yazma kapısı: changeState yalnızca state "Active" ya da "Archived" ile 
 
   await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'Active' });
   await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'Archived' });
-  assert.equal(kayit.length, 2);
+  await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'TestMode' });
+  await rpc.call('Domain', 'getProcessStartInfo', { folderId: 'k' });
+  await rpc.call('Domain', 'initiateByProcess', { process: 'p', task: 't', version: 'v' });
+  assert.equal(kayit.length, 5);
 });
 
 test('sıralı kuyruk: aynı anda tek istek; hata kuyruğu tıkamaz; parametre kopyalanır', async () => {

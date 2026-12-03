@@ -37,6 +37,10 @@ interface Secenek {
   commit?: boolean;
   /** xmlOku'nun döndüreceği (sunucuda kayıtlı) XML. */
   sunucuXml?: string;
+  /** getProcessStartInfo'nun her süreç için döndüreceği başlatıcı adım adları. */
+  baslaticilar?: string[];
+  /** initiateByProcess yanıtı. */
+  isId?: unknown;
 }
 
 function kur(sec: Secenek = {}) {
@@ -117,6 +121,11 @@ function kur(sec: Secenek = {}) {
       return undefined;
     },
     'Locks/release': () => undefined,
+    'Domain/getProcessStartInfo': (p: Record<string, unknown>) =>
+      surecler
+        .filter((s) => s.klasorId === p.folderId)
+        .flatMap((s) => (sec.baslaticilar ?? ['Talep']).map((ad, i) => ({ processId: s.id, taskId: `t${i}-${s.id}`, taskName: ad, versionId: `sv-${s.id}`, testMode: true }))),
+    'Domain/initiateByProcess': () => ('isId' in sec ? sec.isId : 'is-1'),
     'ProcessVersions/changeState': (p: Record<string, unknown>) => {
       const s = bul(p.versionId as string);
 
@@ -697,4 +706,73 @@ test('arsivle: denetim kaydı boş değilse changeState çağrılmaz', async () 
   await assert.rejects(yazici.arsivle('v1'), /arşive alınmadı/);
   assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish']);
   assert.equal(bul('v1').durum, 'Active');
+});
+
+// --- Deneme durumuna alma ve iş başlatma ---
+
+test('denemeyeAl: arşivdeki ve aktif sürüm denetimden sonra TestMode olur; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul, ilerlet } = kur();
+
+  bul('a1').durum = 'Archived';
+  assert.equal((await yazici.denemeyeAl('a1')).surum.durum, 'TestMode');
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p2', versionId: 'a1', state: 'TestMode' });
+
+  ilerlet();
+  assert.equal((await yazici.denemeyeAl('v1')).surum.durum, 'TestMode');
+  assert.deepEqual(gunluk().map((g) => g.islem), ['deneme-yap', 'deneme-yap']);
+});
+
+test('denemeyeAl: zaten TestMode, Editing, klasör dışı ya da denetim kaydı doluysa changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.denemeyeAl('v2'), /zaten deneme/);
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.denemeyeAl('a1'), /Editing/);
+  await assert.rejects(yazici.denemeyeAl('c1'), /yazmaya açık değil/);
+  assert.equal(kayit.length, 0);
+
+  const dolu = kur({ denetim: [{ Type: 'Error', Description: 'Bozuk', ObjectName: 'X' }] });
+
+  await assert.rejects(dolu.yazici.denemeyeAl('v1'), /deneme durumuna alınmadı/);
+  assert.deepEqual(adlar(dolu.kayit), ['ProcessVersions/validateForPublish']);
+});
+
+test('isBaslat: başlatma listesinden adımı bulur, initiateByProcess ile başlatır ve iş Id döner', async () => {
+  const { yazici, kayit } = kur();
+  const sonuc = await yazici.isBaslat('p1');
+
+  assert.deepEqual(adlar(kayit), ['Domain/getProcessStartInfo', 'Domain/initiateByProcess']);
+  assert.deepEqual(kayit[0][2], { folderId: 'k1' });
+  assert.deepEqual(kayit[1][2], { process: 'p1', task: 't0-p1', version: 'sv-p1' });
+  assert.equal(sonuc.isId, 'is-1');
+  assert.equal(sonuc.adim, 'Talep');
+  assert.equal(sonuc.deneme, true);
+  assert.deepEqual(gunluk().map((g) => g.islem), ['is-baslat']);
+});
+
+test('isBaslat: birden çok başlatıcı adımda ad ister; adla seçer; olmayan adı reddeder', async () => {
+  const { yazici, kayit, ilerlet } = kur({ baslaticilar: ['Talep', 'Toplu Talep'] });
+
+  await assert.rejects(yazici.isBaslat('p1'), /adim verin.*Talep, Toplu Talep/);
+  await assert.rejects(yazici.isBaslat('p1', 'Yok'), /bulunamadı/);
+  assert.ok(!adlar(kayit).includes('Domain/initiateByProcess'));
+
+  ilerlet();
+  assert.equal((await yazici.isBaslat('p1', 'toplu talep')).adim, 'Toplu Talep');
+});
+
+test('isBaslat: yazma kapalıysa ya da klasör dışındaysa sunucuya gidilmez; başlatılabilir adım yoksa ya da Id gelmezse hata', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.isBaslat('p1'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const disarida = kur();
+
+  await assert.rejects(disarida.yazici.isBaslat('p4'), /yazmaya açık değil/);
+  assert.equal(disarida.kayit.length, 0);
+
+  await assert.rejects(kur({ baslaticilar: [] }).yazici.isBaslat('p1'), /başlatılabilecek adım yok/);
+  await assert.rejects(kur({ isId: null }).yazici.isBaslat('p1'), /iş Id'si döndürmedi/);
 });

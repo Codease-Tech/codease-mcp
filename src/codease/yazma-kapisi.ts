@@ -5,7 +5,8 @@ import type { RpcTransport } from './rpc.ts';
  * Aşama 2'de sunucuya gidebilecek çağrıların tamamı ("servis/metot", küçük harf).
  * Sürüm/süreç/klasör silme, kopyalama ve yetki değiştirme BİLEREK yoktur:
  * bu çağrılar araçlarda bulunmadığı gibi, yanlışlıkla yazılsa bile burada ağa çıkmadan reddedilir.
- * changeState yalnızca state: "Active" (surum_aktif_yap) ya da "Archived" (surum_arsivle) ile geçer; başka her durum reddedilir.
+ * changeState yalnızca state: "Active" (surum_aktif_yap), "Archived" (surum_arsivle) ya da "TestMode" (surum_deneme_yap) ile geçer.
+ * İş başlatma (initiateByProcess) yalnızca is_baslat'tan, yazmaya açık klasördeki süreçler için çağrılır.
  * Hangi sürüme, hangi klasörde yazılabileceği denetimleri Yazici'dadır.
  */
 const IZINLI: ReadonlySet<string> = new Set([
@@ -24,7 +25,11 @@ const IZINLI: ReadonlySet<string> = new Set([
   'processversions/discardgraph',
   'locks/release',
   'processversions/changestate',
+  'domain/getprocessstartinfo',
+  'domain/initiatebyprocess',
 ]);
+
+const DURUMLAR: ReadonlySet<unknown> = new Set(['Active', 'Archived', 'TestMode']);
 
 export class YazmaRpc implements RpcTransport {
   constructor(private readonly inner: RpcTransport) {}
@@ -36,8 +41,8 @@ export class YazmaRpc implements RpcTransport {
       return Promise.reject(new YasakCagri(service, method, 'bu işlem MCP üzerinden yapılmaz'));
     }
 
-    if (ad === 'processversions/changestate' && params.state !== 'Active' && params.state !== 'Archived') {
-      return Promise.reject(new YasakCagri(service, method, 'yalnızca aktif yapma ("Active") ve arşivleme ("Archived") MCP üzerinden yapılır'));
+    if (ad === 'processversions/changestate' && !DURUMLAR.has(params.state)) {
+      return Promise.reject(new YasakCagri(service, method, 'yalnızca "Active", "Archived" ve "TestMode" durumlarına geçilir'));
     }
 
     return this.inner.call<T>(service, method, { ...params });
