@@ -15,7 +15,7 @@ import { iskeletCikar, iskeletMetni } from './iskelet.ts';
 export type PlatformKapisi = Pick<Platform, 'klasorler' | 'surecler' | 'surumler' | 'surumBul' | 'xmlOku'>;
 
 /** Yazma araçlarının kullandığı kadarı; bütün denetimler Yazici'dadır. */
-export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap' | 'arsivle' | 'denemeyeAl' | 'isBaslat'>;
+export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap' | 'arsivle' | 'denemeyeAl' | 'isBaslat' | 'isAksiyon'>;
 
 export interface Bagimlilik {
   /** Testler için: ikisi de verilmezse gerçek bağlantı açılır. */
@@ -467,6 +467,32 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
       return [
         `İş başlatıldı: ${sonuc.surec.ad} · adım "${sonuc.adim}"${sonuc.deneme ? ' · deneme sürümüyle' : ''} · iş Id ${sonuc.isId}`,
         `Platformda: ${o.adres}app/#/workitem/${sonuc.isId}`,
+      ].join('\n');
+    }),
+  );
+
+  sunucu.registerTool(
+    'is_aksiyon',
+    {
+      description:
+        'Yazmaya açık klasördeki bir sürecin işine (iş Id) alan değerlerini yazar ve seçilen aksiyonu çalıştırır; platformdaki aksiyon düğmesiyle aynıdır. ' +
+        'alanlar, kök elemana göre yol → değer eşlemesidir (ör. {"Description": "metin"}); yalnızca işin verisinde olan alanlar yazılır. ' +
+        `Adımın PostWork betiği çalışır ve akış ilerler; geri alınmaz. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        is: z.string().describe('İş (work item) Id'),
+        aksiyon: z.string().describe('Aksiyon adı ya da Id (ör. "Save")'),
+        alanlar: z.record(z.string(), z.string()).optional().describe('Yazılacak alanlar: yol → değer'),
+        yorum: z.string().optional().describe('Aksiyon yorumu (yorum isteyen aksiyonlarda gerekli)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; is: string; aksiyon: string; alanlar?: Record<string, string>; yorum?: string }>(async ({ ortam, is, aksiyon, alanlar, yorum }) => {
+      const sonuc = await ac(ortam).yazici().isAksiyon(is.trim(), aksiyon, alanlar ?? {}, yorum);
+
+      return [
+        `Aksiyon çalıştı: ${sonuc.surec.ad} · iş "${sonuc.is}" · "${sonuc.aksiyon}".`,
+        ...(sonuc.sonrakiIsSayisi !== null ? [`Bu kullanıcıya açılan sonraki iş sayısı: ${sonuc.sonrakiIsSayisi}.`] : []),
       ].join('\n');
     }),
   );

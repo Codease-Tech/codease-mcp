@@ -1,3 +1,4 @@
+import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Ortam } from '../ayar.ts';
@@ -839,4 +840,105 @@ export class Yazici {
 
     return { surec, adim: hedef.ad, surumId: hedef.surumId, deneme: hedef.deneme, isId };
   }
+
+  /**
+   * Bir işin formuna alan değerlerini yazar ve seçilen aksiyonu çalıştırır (platformdaki aksiyon düğmesiyle aynı çağrı).
+   * Alanlar kök elemana göre yol olarak verilir ("Description", "Satirlar/Satir/Tutar"); yalnızca formda olan eleman yazılır, yeni eleman açılmaz.
+   */
+  async isAksiyon(
+    isId: string,
+    aksiyon: string,
+    alanlar: Record<string, string> = {},
+    yorum?: string,
+  ): Promise<{ surec: Surec; is: string; aksiyon: string; sonrakiIsSayisi: number | null }> {
+    this.acikMi();
+    this.beklemeDoldu();
+
+    const info = (await this.rpc.call<Record<string, unknown> | null>('WorkItems', 'getRenderInfo', { workItemId: isId })) ?? {};
+    const kilit = info.lockId ?? null;
+    const birak = async (): Promise<void> => {
+      if (kilit) await this.rpc.call('Locks', 'release', { id: kilit }).catch(() => undefined);
+    };
+
+    let hazir: { surec: Surec; isAdi: string; aksiyonId: string; aksiyonAdi: string; xml: string };
+
+    try {
+      hazir = await this.isHazirla(info, aksiyon, alanlar, yorum);
+    } catch (e) {
+      await birak();
+
+      throw e;
+    }
+
+    this.yazmaBasliyor();
+
+    const sonuc = await this.rpc.call<unknown>('WorkItems', 'commit', {
+      commitInfo: { lockId: kilit ?? undefined, workItemId: isId, selectedActionId: hazir.aksiyonId, data: hazir.xml, comments: yorum ?? '' },
+    });
+
+    this.gunluk('is-aksiyon', { surecId: hazir.surec.id, isId, aksiyon: hazir.aksiyonAdi, alanlar: Object.keys(alanlar) });
+
+    return { surec: hazir.surec, is: hazir.isAdi, aksiyon: hazir.aksiyonAdi, sonrakiIsSayisi: Array.isArray(sonuc) ? sonuc.length : null };
+  }
+
+  private async isHazirla(
+    info: Record<string, unknown>,
+    aksiyon: string,
+    alanlar: Record<string, string>,
+    yorum?: string,
+  ): Promise<{ surec: Surec; isAdi: string; aksiyonId: string; aksiyonAdi: string; xml: string }> {
+    const surumId = String(info.processVersionId ?? '');
+
+    if (!surumId) throw new AppError('İş bulunamadı ya da sunucu işin sürecini döndürmedi.', 404);
+
+    const { surec } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const isBilgisi = (info.workItem ?? {}) as Record<string, unknown>;
+    const isAdi = String(isBilgisi.caption ?? isBilgisi.name ?? '');
+
+    if (info.isReadOnly === true) throw new AppError(`"${isAdi}" işi bu kullanıcı için salt okunur; aksiyon alınamaz.`, 403);
+
+    const aksiyonlar = (Array.isArray(info.actions) ? info.actions : []).map((a) => (a ?? {}) as Record<string, unknown>);
+    const aranan = aksiyon.trim().toLowerCase();
+    const secilen = aksiyonlar.find((a) => String(a.name ?? '').toLowerCase() === aranan || String(a.id ?? '').toLowerCase() === aranan);
+
+    if (!secilen) {
+      throw new AppError(`"${aksiyon}" aksiyonu yok. Bu işin aksiyonları: ${aksiyonlar.map((a) => String(a.name ?? '')).join(', ') || '(yok)'}.`, 400);
+    }
+
+    if (secilen.requireComment === true && !yorum?.trim()) throw new AppError(`"${String(secilen.name)}" aksiyonu yorum ister; yorum verin.`, 400);
+
+    const icerik = String(((info.data ?? {}) as Record<string, unknown>).contents ?? '');
+    const belge = new DOMParser().parseFromString(icerik, 'text/xml');
+    const kokAdi = String(info.dataRoot ?? '');
+    const formKoku = belge.documentElement;
+    const veriKoku = formKoku && kokAdi ? altEleman(formKoku, kokAdi) : null;
+
+    if (!veriKoku) throw new AppError(`İşin verisinde "${kokAdi || '(kök yok)'}" kök elemanı bulunamadı.`, 502);
+
+    for (const [yol, deger] of Object.entries(alanlar)) {
+      let el: XElement | null = veriKoku;
+
+      for (const parca of yol.split('/').map((p) => p.trim()).filter(Boolean)) {
+        el = el ? altEleman(el, parca) : null;
+      }
+
+      if (!el || el === veriKoku) throw new AppError(`"${yol}" alanı işin verisinde yok; yalnızca formda olan alanlar yazılır.`, 400);
+
+      while (el.firstChild) el.removeChild(el.firstChild);
+      el.appendChild(belge.createTextNode(deger));
+    }
+
+    return { surec, isAdi, aksiyonId: String(secilen.id), aksiyonAdi: String(secilen.name), xml: new XMLSerializer().serializeToString(belge) };
+  }
+}
+
+function altEleman(ust: XElement, ad: string): XElement | null {
+  for (let n = ust.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 1 && (n as XElement).nodeName === ad) return n as XElement;
+  }
+
+  return null;
 }

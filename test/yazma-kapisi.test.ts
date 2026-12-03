@@ -47,7 +47,9 @@ test('yazma kapısı: changeState yalnızca "Active", "Archived" ya da "TestMode
   await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'TestMode' });
   await rpc.call('Domain', 'getProcessStartInfo', { folderId: 'k' });
   await rpc.call('Domain', 'initiateByProcess', { process: 'p', task: 't', version: 'v' });
-  assert.equal(kayit.length, 5);
+  await rpc.call('WorkItems', 'getRenderInfo', { workItemId: 'w' });
+  await rpc.call('WorkItems', 'commit', { commitInfo: {} });
+  assert.equal(kayit.length, 7);
 });
 
 test('sıralı kuyruk: aynı anda tek istek; hata kuyruğu tıkamaz; parametre kopyalanır', async () => {

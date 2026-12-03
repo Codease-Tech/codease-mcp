@@ -41,6 +41,9 @@ interface Secenek {
   baslaticilar?: string[];
   /** initiateByProcess yanıtı. */
   isId?: unknown;
+  /** getRenderInfo'daki işin sürüm Id'si (klasör denetimi bundan yapılır). */
+  isSurumu?: string;
+  salt?: boolean;
 }
 
 function kur(sec: Secenek = {}) {
@@ -126,6 +129,16 @@ function kur(sec: Secenek = {}) {
         .filter((s) => s.klasorId === p.folderId)
         .flatMap((s) => (sec.baslaticilar ?? ['Talep']).map((ad, i) => ({ processId: s.id, taskId: `t${i}-${s.id}`, taskName: ad, versionId: `sv-${s.id}`, testMode: true }))),
     'Domain/initiateByProcess': () => ('isId' in sec ? sec.isId : 'is-1'),
+    'WorkItems/getRenderInfo': () => ({
+      processVersionId: sec.isSurumu ?? 'v2',
+      lockId: 'K1',
+      isReadOnly: sec.salt === true,
+      workItem: { id: 'is-1', caption: 'Talep' },
+      dataRoot: 'Masraf',
+      data: { contents: '<form Id="d"><Masraf><Baslik /><Detay><Tutar>5</Tutar></Detay></Masraf></form>' },
+      actions: [{ id: 'a-save', name: 'Save', requireComment: false }, { id: 'a-red', name: 'Reject', requireComment: true }],
+    }),
+    'WorkItems/commit': () => [],
     'ProcessVersions/changeState': (p: Record<string, unknown>) => {
       const s = bul(p.versionId as string);
 
@@ -775,4 +788,51 @@ test('isBaslat: yazma kapalıysa ya da klasör dışındaysa sunucuya gidilmez; 
 
   await assert.rejects(kur({ baslaticilar: [] }).yazici.isBaslat('p1'), /başlatılabilecek adım yok/);
   await assert.rejects(kur({ isId: null }).yazici.isBaslat('p1'), /iş Id'si döndürmedi/);
+});
+
+// --- İş aksiyonu ---
+
+test('isAksiyon: alanları yazar, aksiyonu commit eder; başka alan ve yapı korunur; günlüğe değer yazılmaz', async () => {
+  const { yazici, kayit } = kur();
+  const sonuc = await yazici.isAksiyon('is-1', 'save', { Baslik: 'EEE', 'Detay/Tutar': '7' });
+
+  assert.deepEqual(adlar(kayit), ['WorkItems/getRenderInfo', 'WorkItems/commit']);
+
+  const info = (kayit[1][2] as { commitInfo: Record<string, unknown> }).commitInfo;
+
+  assert.equal(info.workItemId, 'is-1');
+  assert.equal(info.selectedActionId, 'a-save');
+  assert.equal(info.lockId, 'K1');
+  assert.equal(info.data, '<form Id="d"><Masraf><Baslik>EEE</Baslik><Detay><Tutar>7</Tutar></Detay></Masraf></form>');
+  assert.equal(sonuc.aksiyon, 'Save');
+  assert.equal(sonuc.sonrakiIsSayisi, 0);
+
+  const g = gunluk();
+
+  assert.deepEqual(g.map((x) => x.islem), ['is-aksiyon']);
+  assert.ok(!JSON.stringify(g).includes('EEE'));
+});
+
+test('isAksiyon: klasör dışı, salt okunur, olmayan aksiyon, yorumsuz yorum isteyen aksiyon, olmayan alan reddedilir; kilit bırakılır', async () => {
+  for (const [sec, cagri, desen] of [
+    [{ isSurumu: 'c1' }, ['Save', {}], /yazmaya açık değil/],
+    [{ salt: true }, ['Save', {}], /salt okunur/],
+    [{}, ['Onayla', {}], /aksiyonu yok.*Save, Reject/],
+    [{}, ['Reject', {}], /yorum ister/],
+    [{}, ['Save', { Yok: 'x' }], /"Yok" alanı/],
+    [{}, ['Save', { '': 'x' }], /alanı işin verisinde yok/],
+  ] as const) {
+    const { yazici, kayit } = kur(sec);
+
+    await assert.rejects(yazici.isAksiyon('is-1', cagri[0], cagri[1] as Record<string, string>), desen);
+    assert.ok(!adlar(kayit).includes('WorkItems/commit'));
+    assert.ok(adlar(kayit).includes('Locks/release'));
+  }
+});
+
+test('isAksiyon: yazma kapalıysa sunucuya gidilmez', async () => {
+  const { yazici, kayit } = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(yazici.isAksiyon('is-1', 'Save'), /yazma kapalı/);
+  assert.equal(kayit.length, 0);
 });
