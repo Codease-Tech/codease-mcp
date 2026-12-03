@@ -120,8 +120,8 @@ function kur(sec: Secenek = {}) {
     'ProcessVersions/changeState': (p: Record<string, unknown>) => {
       const s = bul(p.versionId as string);
 
-      for (const x of surumler[s.surecId]) if (x.durum === 'Active') x.durum = 'Archived';
-      s.durum = 'Active';
+      if (p.state === 'Active') for (const x of surumler[s.surecId]) if (x.durum === 'Active') x.durum = 'Archived';
+      s.durum = p.state as Surum['durum'];
 
       return undefined;
     },
@@ -650,4 +650,51 @@ test('aktifYap: 5 saniye dolmadan ikinci yazma reddedilir', async () => {
   await assert.rejects(yazici.aktifYap('v2'), /5 saniye/);
   ilerlet();
   await yazici.aktifYap('v2');
+});
+
+// --- Arşivleme ---
+
+test('arsivle: aktif sürüm denetimden sonra arşive alınır; aktif sürüm kalmadığı söylenir; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul } = kur();
+  const { surum: s, aktifKalmadi } = await yazici.arsivle('v1');
+
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p1', versionId: 'v1', state: 'Archived' });
+  assert.equal(s.durum, 'Archived');
+  assert.equal(bul('v1').durum, 'Archived');
+  assert.equal(aktifKalmadi, true);
+  assert.deepEqual(gunluk().map((g) => g.islem), ['arsivle']);
+});
+
+test('arsivle: deneme sürümü arşivlenince aktif sürüm durur', async () => {
+  const { yazici, bul } = kur();
+
+  assert.equal((await yazici.arsivle('v2')).aktifKalmadi, false);
+  assert.equal(bul('v1').durum, 'Active');
+});
+
+test('arsivle: yazma kapalıysa, klasör dışındaysa, sürüm Editing ya da zaten arşivdeyse sunucuya gidilmez', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.arsivle('v1'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.arsivle('c1'), /yazmaya açık değil/);
+
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.arsivle('a1'), /Editing/);
+
+  bul('a1').durum = 'Archived';
+  await assert.rejects(yazici.arsivle('a1'), /zaten arşivde/);
+  assert.equal(kayit.length, 0);
+});
+
+test('arsivle: denetim kaydı boş değilse changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur({ denetim: [{ Type: 'Error', Description: 'Bozuk', ObjectName: 'X' }] });
+
+  await assert.rejects(yazici.arsivle('v1'), /arşive alınmadı/);
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish']);
+  assert.equal(bul('v1').durum, 'Active');
 });

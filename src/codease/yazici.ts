@@ -719,4 +719,42 @@ export class Yazici {
 
     return { surum: sonra, oncekiAktif: oncekiSonra };
   }
+
+  /**
+   * Aktif ya da deneme (TestMode) sürümünü arşive alır. Platform arayüzü gibi önce denetimi çalıştırır.
+   * Editing (bekleyen gönderim ya da başkasının düzenlemesi) ve zaten arşivdeki sürüm reddedilir. Silme yoktur.
+   */
+  async arsivle(surumId: string): Promise<{ surum: Surum; aktifKalmadi: boolean }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const oncekiDurum = surum.durum;
+
+    if (surum.durum === 'Archived') throw new AppError(`v${surum.no} sürümü zaten arşivde.`, 409);
+    if (surum.durum !== 'Active' && surum.durum !== 'TestMode') {
+      throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca aktif ya da kaydedilmiş deneme (TestMode) sürümü arşive alınır.`, 403);
+    }
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; arşive alınmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'Archived' });
+
+    this.gunluk('arsivle', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiDurum });
+
+    // Arşivleme oldu; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'Archived' as const };
+    const kalan = await this.oku.surumler(surec.id).catch(() => null);
+
+    return { surum: sonra, aktifKalmadi: oncekiDurum === 'Active' && !!kalan && !kalan.surumler.some((s) => s.durum === 'Active') };
+  }
 }

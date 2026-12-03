@@ -32,18 +32,19 @@ test('yazma kapısı: aktif yapma, silme ve başka her çağrı ağa çıkmadan 
   assert.equal(kayit.length, 0);
 });
 
-test('yazma kapısı: changeState yalnızca state "Active" ile geçer; arşivleme ve başka durum reddedilir', async () => {
+test('yazma kapısı: changeState yalnızca state "Active" ya da "Archived" ile geçer; başka durum reddedilir', async () => {
   const { rpc: inner, kayit } = sahteRpc();
   const rpc = new YazmaRpc(inner);
 
-  for (const state of ['Archived', 'TestMode', 'Editing', 'active', undefined]) {
+  for (const state of ['TestMode', 'Editing', 'active', 'archived', undefined]) {
     await assert.rejects(rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state }), YasakCagri);
   }
 
   assert.equal(kayit.length, 0);
 
   await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'Active' });
-  assert.equal(kayit.length, 1);
+  await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'Archived' });
+  assert.equal(kayit.length, 2);
 });
 
 test('sıralı kuyruk: aynı anda tek istek; hata kuyruğu tıkamaz; parametre kopyalanır', async () => {

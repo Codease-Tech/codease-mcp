@@ -74,9 +74,9 @@ async function baglan(platform: PlatformKapisi = sahtePlatform(), ortamlar: unkn
 }
 
 const OKUMA = ['ortam_listele', 'surec_cek', 'surec_iskelet', 'surec_listele', 'surum_listele'];
-const YAZMA = ['surec_gonder', 'surec_kaydet', 'surec_olustur', 'surec_vazgec', 'surum_ac', 'surum_aktif_yap'];
+const YAZMA = ['surec_gonder', 'surec_kaydet', 'surec_olustur', 'surec_vazgec', 'surum_ac', 'surum_aktif_yap', 'surum_arsivle'];
 
-test('on bir araç listelenir, başka araç yoktur; okuma araçları salt okunur, yazma araçları değil', async () => {
+test('on iki araç listelenir, başka araç yoktur; okuma araçları salt okunur, yazma araçları değil', async () => {
   const { istemci } = await baglan();
   const { tools } = await istemci.listTools();
   const bul = (ad: string) => tools.find((t) => t.name === ad);
@@ -87,7 +87,8 @@ test('on bir araç listelenir, başka araç yoktur; okuma araçları salt okunur
   assert.equal(bul('surec_kaydet')?.annotations?.destructiveHint, true);
   assert.equal(bul('surec_vazgec')?.annotations?.destructiveHint, true);
   assert.equal(bul('surum_aktif_yap')?.annotations?.destructiveHint, true);
-  assert.ok(!tools.some((t) => /sil|arsiv/i.test(t.name)));
+  assert.equal(bul('surum_arsivle')?.annotations?.destructiveHint, true);
+  assert.ok(!tools.some((t) => /sil/i.test(t.name)));
 });
 
 test('ortam_listele giriş durumunu yazar, token yazmaz', async () => {
@@ -334,6 +335,7 @@ function sahteYazici(ek: Partial<YaziciKapisi> = {}): { yazici: YaziciKapisi; ca
     kaydet: async (...a) => (cagri.push(['kaydet', ...a]), { surum: yeni }),
     vazgec: async (...a) => void cagri.push(['vazgec', ...a]),
     aktifYap: async (...a) => (cagri.push(['aktifYap', ...a]), { surum: { ...yeni, durum: 'Active' }, oncekiAktif: surum('v2', '2.0.0', 'Archived') }),
+    arsivle: async (...a) => (cagri.push(['arsivle', ...a]), { surum: { ...yeni, durum: 'Archived' }, aktifKalmadi: true }),
     ...ek,
   };
 
@@ -418,6 +420,12 @@ test('surec_kaydet ve surec_vazgec sonucu yazar; yazıcının hatası isError il
   assert.match(aktif.metin, /aktif yapıldı.*v3\.0\.0.*Active/is);
   assert.match(aktif.metin, /önceki aktif sürüm v2\.0\.0.*Archived/is);
   assert.deepEqual(cagri.at(-1), ['aktifYap', 'v9']);
+
+  const arsiv = await cagir('surum_arsivle', { ortam: 'metropol', surum: 'v9' });
+
+  assert.match(arsiv.metin, /arşive alındı.*v3\.0\.0.*Archived/is);
+  assert.match(arsiv.metin, /aktif sürüm yok/i);
+  assert.deepEqual(cagri.at(-1), ['arsivle', 'v9']);
 
   const kapali = sahteYazici({ kaydet: async () => { throw new AppError('"metropol" ortamında yazma kapalı. Açmak için ortamlar.json\'da "yazmaKlasorleri" ekleyin.', 403); } });
   const b = await baglan(sahtePlatform(), ORNEK_ORTAMLAR, kapali.yazici);

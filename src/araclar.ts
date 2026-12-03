@@ -15,7 +15,7 @@ import { iskeletCikar, iskeletMetni } from './iskelet.ts';
 export type PlatformKapisi = Pick<Platform, 'klasorler' | 'surecler' | 'surumler' | 'surumBul' | 'xmlOku'>;
 
 /** Yazma araçlarının kullandığı kadarı; bütün denetimler Yazici'dadır. */
-export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap'>;
+export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap' | 'arsivle'>;
 
 export interface Bagimlilik {
   /** Testler için: ikisi de verilmezse gerçek bağlantı açılır. */
@@ -267,7 +267,7 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
   // --- Yazma araçları. Hepsi Yazici'dan geçer; ortamda yazmaKlasorleri tanımlı değilse hepsi reddedilir. ---
 
   const KURALLAR =
-    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Arşivleme ve silme bu araçlarda yoktur; aktif yapma yalnızca surum_aktif_yap ile.';
+    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Silme bu araçlarda yoktur; aktif yapma yalnızca surum_aktif_yap, arşivleme yalnızca surum_arsivle ile.';
 
   sunucu.registerTool(
     'surec_olustur',
@@ -388,7 +388,7 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
       description:
         'Kaydedilmiş bir deneme (TestMode) sürümünü aktif yapar; platform sürecin önceki aktif sürümünü arşive alır. ' +
         'Önce platform denetimini çalıştırır; kayıt boş değilse, bekleyen gönderim varsa ya da süreçte zamanlanmış görev veya olay dinleyicisi varsa reddeder. ' +
-        `Arşivleme ve başka durum değişikliği yapmaz. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+        `Arşivleme ve başka durum değişikliği yapmaz (arşivleme için surum_arsivle). Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
       inputSchema: {
         ortam: z.string().describe('Ortam adı'),
         surum: z.string().describe('Aktif yapılacak sürümün Id\'si (TestMode olmalı)'),
@@ -401,6 +401,28 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
       return [
         `Aktif yapıldı: v${s.no} · ${s.durum} · ${s.id}.`,
         oncekiAktif ? `Önceki aktif sürüm v${oncekiAktif.no} (${oncekiAktif.id}) şimdi: ${oncekiAktif.durum}.` : 'Sürecin önceki aktif sürümü yoktu.',
+      ].join('\n');
+    }),
+  );
+
+  sunucu.registerTool(
+    'surum_arsivle',
+    {
+      description:
+        'Aktif ya da kaydedilmiş deneme (TestMode) sürümünü arşive alır. Önce platform denetimini çalıştırır; kayıt boş değilse ya da sürüm Editing ise reddeder. ' +
+        `Silmez. Aktif sürüm arşivlenince süreçte aktif sürüm kalmayabilir. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surum: z.string().describe('Arşive alınacak sürümün Id\'si (Active ya da TestMode olmalı)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
+      const { surum: s, aktifKalmadi } = await ac(ortam).yazici().arsivle(surum.trim());
+
+      return [
+        `Arşive alındı: v${s.no} · ${s.durum} · ${s.id}.`,
+        ...(aktifKalmadi ? ['Not: Süreçte artık aktif sürüm yok; platform en son deneme sürümünü geçerli sayar (deneme sürümü yoksa yeni akış başlatılamayabilir).'] : []),
       ].join('\n');
     }),
   );
