@@ -24,12 +24,26 @@ test('yazma kapısı: aktif yapma, silme ve başka her çağrı ağa çıkmadan 
   const rpc = new YazmaRpc(inner);
 
   for (const [s, m] of [
-    ['ProcessVersions', 'changeState'], ['ProcessVersions', 'deleteVersion'], ['ProcessVersions', 'copyTo'],
+    ['ProcessVersions', 'deleteVersion'], ['ProcessVersions', 'copyTo'],
     ['Processes', 'deleteProcess'], ['Processes', 'update'], ['Processes', 'setAcl'], ['Processes', 'createByAI'],
     ['Folders', 'deleteFolder'], ['Folders', 'create'], ['Folders', 'setAcl'], ['WorkItems', 'initiate'], ['Locks', 'renew'], ['DataStore', 'executeQuery'],
   ] as const) await assert.rejects(rpc.call(s, m, {}), YasakCagri);
 
   assert.equal(kayit.length, 0);
+});
+
+test('yazma kapısı: changeState yalnızca state "Active" ile geçer; arşivleme ve başka durum reddedilir', async () => {
+  const { rpc: inner, kayit } = sahteRpc();
+  const rpc = new YazmaRpc(inner);
+
+  for (const state of ['Archived', 'TestMode', 'Editing', 'active', undefined]) {
+    await assert.rejects(rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state }), YasakCagri);
+  }
+
+  assert.equal(kayit.length, 0);
+
+  await rpc.call('ProcessVersions', 'changeState', { processId: 'p', versionId: 'v', state: 'Active' });
+  assert.equal(kayit.length, 1);
 });
 
 test('sıralı kuyruk: aynı anda tek istek; hata kuyruğu tıkamaz; parametre kopyalanır', async () => {

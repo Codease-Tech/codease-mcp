@@ -35,6 +35,8 @@ interface Secenek {
   kilitli?: boolean;
   saveHata?: Error;
   commit?: boolean;
+  /** xmlOku'nun döndüreceği (sunucuda kayıtlı) XML. */
+  sunucuXml?: string;
 }
 
 function kur(sec: Secenek = {}) {
@@ -75,7 +77,7 @@ function kur(sec: Secenek = {}) {
 
       return { surec: surecler.find((x) => x.id === s.surecId) as Surec, surum: s };
     },
-    xmlOku: async () => XML,
+    xmlOku: async () => sec.sunucuXml ?? XML,
     onbellegiTemizle: () => void temizleme++,
   };
   const { rpc, kayit } = sahteRpc({
@@ -115,6 +117,14 @@ function kur(sec: Secenek = {}) {
       return undefined;
     },
     'Locks/release': () => undefined,
+    'ProcessVersions/changeState': (p: Record<string, unknown>) => {
+      const s = bul(p.versionId as string);
+
+      for (const x of surumler[s.surecId]) if (x.durum === 'Active') x.durum = 'Archived';
+      s.durum = 'Active';
+
+      return undefined;
+    },
     'ProcessVersions/createVersion': (p: Record<string, unknown>) => {
       const yeni = surum('vYeni', p.processId as string, '3.0.0', 'TestMode');
 
@@ -560,4 +570,84 @@ test('kum havuzu adı birebir karşılaştırılır (noktalama farkı eşleşmez
   await assert.rejects(yazici.gonder('v2', dosya('v2')), /yazmaya açık değil/);
   assert.equal(kayit.length, 0);
   await yazici.gonder('a1', dosya('a1'));
+});
+
+// --- Aktif yapma ---
+
+test('aktifYap: denetimden sonra changeState "Active" çağrılır; önceki aktif sürümün yeni durumu döner; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul } = kur();
+  const { surum: s, oncekiAktif } = await yazici.aktifYap('v2');
+
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p1', versionId: 'v2', state: 'Active' });
+  assert.equal(s.durum, 'Active');
+  assert.equal(oncekiAktif?.id, 'v1');
+  assert.equal(oncekiAktif?.durum, 'Archived');
+  assert.equal(bul('v1').durum, 'Archived');
+  assert.deepEqual(gunluk().map((g) => g.islem), ['aktif-yap']);
+});
+
+test('aktifYap: önceki aktif sürüm yoksa null döner', async () => {
+  const { yazici } = kur();
+
+  assert.equal((await yazici.aktifYap('a1')).oncekiAktif, null);
+});
+
+test('aktifYap: yazma kapalıysa, klasör dışındaysa ya da sürüm TestMode değilse sunucuya gidilmez', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.aktifYap('v2'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.aktifYap('c1'), /yazmaya açık değil/);
+  await assert.rejects(yazici.aktifYap('v1'), /zaten aktif/);
+
+  bul('a1').durum = 'Archived';
+  await assert.rejects(yazici.aktifYap('a1'), /TestMode/);
+
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.aktifYap('a1'), /TestMode/);
+  assert.equal(kayit.length, 0);
+});
+
+test('aktifYap: kaydedilmemiş gönderim varsa (sürüm Editing) reddedilir', async () => {
+  const { yazici, kayit, dosya, ilerlet } = kur();
+
+  await yazici.gonder('v2', dosya('v2'));
+  ilerlet();
+  kayit.length = 0;
+
+  await assert.rejects(yazici.aktifYap('v2'), /Editing.*TestMode/);
+  assert.equal(kayit.length, 0);
+});
+
+test('aktifYap: zamanlanmış görevli ya da olay dinleyicili süreç reddedilir', async () => {
+  for (const [xml, desen] of [
+    [XML.replace('<Evaluation Enabled2="False"', '<Evaluation Enabled2="True"'), /zamanlanmış görev/i],
+    [XML.replace('<EventName />', '<EventName>MailGeldi</EventName>'), /olay dinleyicisi/i],
+  ] as const) {
+    const { yazici, kayit } = kur({ sunucuXml: xml });
+
+    await assert.rejects(yazici.aktifYap('v2'), desen);
+    assert.equal(kayit.length, 0);
+  }
+});
+
+test('aktifYap: denetim kaydı boş değilse changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur({ denetim: [{ Type: 'Warning', Description: 'TableCreate', ObjectName: 'Masraflar' }] });
+
+  await assert.rejects(yazici.aktifYap('v2'), (e: Error) => /aktif yapılmadı/.test(e.message) && /Masraflar/.test(e.message));
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish']);
+  assert.equal(bul('v2').durum, 'TestMode');
+});
+
+test('aktifYap: 5 saniye dolmadan ikinci yazma reddedilir', async () => {
+  const { yazici, ilerlet } = kur();
+
+  await yazici.aktifYap('a1');
+  await assert.rejects(yazici.aktifYap('v2'), /5 saniye/);
+  ilerlet();
+  await yazici.aktifYap('v2');
 });

@@ -675,4 +675,48 @@ export class Yazici {
     this.oku.onbellegiTemizle();
     this.gunluk('vazgec', { surecId: surec.id, surumId: surum.id, surumNo: surum.no });
   }
+
+  /**
+   * Deneme (TestMode) sürümünü aktif yapar. Platform, sürecin önceki aktif sürümünü arşive alır.
+   * Bekleyen gönderim, zamanlanmış görev, olay dinleyicisi ya da boş olmayan denetim kaydı varsa reddeder.
+   */
+  async aktifYap(surumId: string): Promise<{ surum: Surum; oncekiAktif: Surum | null }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    if (surum.durum === 'Active') throw new AppError(`v${surum.no} sürümü zaten aktif.`, 409);
+    // Kaydedilmemiş gönderim varken sürüm Editing'dedir; o da burada reddedilir.
+    if (surum.durum !== 'TestMode') throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca kaydedilmiş deneme (TestMode) sürümü aktif yapılır.`, 403);
+
+    const iskelet = iskeletCikar(await this.oku.xmlOku(surum.id));
+
+    if (iskelet.zamanlanmis.length > 0) throw new AppError(`Zamanlanmış görev içeren süreç MCP ile aktif yapılmaz: ${iskelet.zamanlanmis.join('; ')}`, 403);
+    if (iskelet.olaylar.length > 0) throw new AppError(`Olay dinleyicisi içeren süreç MCP ile aktif yapılmaz: ${iskelet.olaylar.join('; ')}`, 403);
+
+    const oncekiAktif = (await this.oku.surumler(surec.id)).surumler.find((s) => s.durum === 'Active' && s.id !== surum.id) ?? null;
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; aktif yapılmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'Active' });
+
+    this.gunluk('aktif-yap', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiAktifId: oncekiAktif?.id ?? null });
+
+    // Aktif yapma oldu; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'Active' as const };
+    const oncekiSonra = oncekiAktif
+      ? ((await this.oku.surumler(surec.id).catch(() => null))?.surumler.find((s) => s.id === oncekiAktif.id) ?? oncekiAktif)
+      : null;
+
+    return { surum: sonra, oncekiAktif: oncekiSonra };
+  }
 }

@@ -2,7 +2,7 @@
 
 Claude'un CodEase süreçlerini platformdan kendisinin okuyabilmesi ve izin verilen klasörlerde deneme sürümüne yazabilmesi için MCP sunucusu.
 
-**Yazma varsayılan olarak kapalıdır.** Ortam ayarına klasör adı yazılmadıkça sunucuda hiçbir şey değişmez. Açıldığında da yalnızca o klasördeki süreçlerin deneme sürümlerine yazılır. Aktif yapma, arşivleme ve silme bu araçta yoktur.
+**Yazma varsayılan olarak kapalıdır.** Ortam ayarına klasör adı yazılmadıkça sunucuda hiçbir şey değişmez. Açıldığında da yalnızca o klasördeki süreçlerin deneme sürümlerine yazılır ve yalnızca o klasördeki deneme sürümleri aktif yapılabilir. Arşivleme ve silme bu araçta yoktur.
 
 Tasarım: `docs/CODEASE_MCP_TASARIM.md` · Planlar: `docs/CODEASE_MCP_PLAN_ASAMA1.md`, `docs/CODEASE_MCP_PLAN_ASAMA2.md`
 
@@ -60,6 +60,7 @@ claude mcp add codease -- npx tsx /tam/yol/codease-mcp/src/sunucu.ts
 | `surum_ac` | Bir süreçte yeni deneme sürümü açar; kaynak sürümün XML'ini yeni sürümün dosyası olarak yazar. |
 | `surec_gonder` | Düzenlenmiş dosyayı deneme sürümüne gönderir, sunucunun sakladığıyla karşılaştırır, platformun denetimini çalıştırır. Kaydetmez. |
 | `surec_kaydet` | Gönderilmiş değişikliği kaydeder. Platform denetimi boş değilse reddeder. Aktif yapmaz. |
+| `surum_aktif_yap` | Kaydedilmiş deneme sürümünü aktif yapar; platform önceki aktif sürümü arşive alır. Denetim kaydı boş değilse, sürüm TestMode değilse ya da süreçte zamanlanmış görev veya olay dinleyicisi varsa reddeder. |
 | `surec_vazgec` | Gönderilmiş, kaydedilmemiş değişikliği sunucudan atar. |
 
 Örnek kullanım: "metropol ortamında Çözüm Merkezi sürecinin aktif sürümünü çek, Inspection adımının PostWork betiğine bak."
@@ -86,7 +87,7 @@ Alt klasörler de sayılır. Liste yoksa ya da boşsa beş yazma aracının heps
 2. Claude dosyayı düzenler.
 3. `surec_gonder` → sürüm "Editing" olur; yanıtta sunucunun sakladığı ile gönderilen arasındaki farklar ve platformun denetim kaydı gelir. Denetim kaydı boş değilse gönderim kendiliğinden geri alınır.
 4. `surec_kaydet` → sürüm "TestMode"a döner. Ya da `surec_vazgec` → gönderim atılır.
-5. Denemeyi ve aktif yapmayı platformdan bir insan yapar.
+5. Deneme platformdan yapılır. Aktif yapmak için `surum_aktif_yap` (ya da platformdan insan).
 
 ### Neyi yapmaz
 
@@ -129,7 +130,7 @@ Her yazma işlemi `~/.codease-mcp/gunluk.jsonl` dosyasına bir satır yazar (XML
 - **Sunucu XML'i okurken yeniden biçimlendirir.** Çekilen dosya, platformda Ctrl+Düzenle ile görünenle satır satır aynı olmayabilir.
 - **Sunucuya nazik davranır.** İstekler tek tek gider, liste sonuçları 30 saniye önbelleklenir, hata olursa yeniden denenmez.
 - Okuma araçlarından sunucuya giden çağrılar yalnızca şunlardır: `Folders/getFolderTree`, `Folders/listProcesses`, `Processes/get`, `ProcessVersions/get`, `ProcessVersions/getDiagram`, `ProcessVersions/editGraph` (yalnızca `readOnly: true` ile; bu biçimi kilit almaz ve sürümün durumunu değiştirmez).
-- Yazma araçları bunlara ek olarak yalnızca şunları çağırabilir: `Processes/create`, `ProcessVersions/createVersion`, `editGraph`, `saveGraph`, `validateForPublish`, `commitGraph`, `discardGraph`, `Locks/release`. Başka her çağrı (`changeState`, `deleteVersion`, `deleteProcess`, `copyTo`…) kodda ağa çıkmadan reddedilir (`src/codease/yazma-kapisi.ts`).
+- Yazma araçları bunlara ek olarak yalnızca şunları çağırabilir: `Processes/create`, `ProcessVersions/createVersion`, `editGraph`, `saveGraph`, `validateForPublish`, `commitGraph`, `discardGraph`, `Locks/release` ve yalnızca `state: "Active"` ile `changeState`. Başka her çağrı (başka durumla `changeState`, `deleteVersion`, `deleteProcess`, `copyTo`…) kodda ağa çıkmadan reddedilir (`src/codease/yazma-kapisi.ts`).
 
 ## Henüz gerçek sunucuda doğrulanmadı
 

@@ -15,7 +15,7 @@ import { iskeletCikar, iskeletMetni } from './iskelet.ts';
 export type PlatformKapisi = Pick<Platform, 'klasorler' | 'surecler' | 'surumler' | 'surumBul' | 'xmlOku'>;
 
 /** Yazma araçlarının kullandığı kadarı; bütün denetimler Yazici'dadır. */
-export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec'>;
+export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap'>;
 
 export interface Bagimlilik {
   /** Testler için: ikisi de verilmezse gerçek bağlantı açılır. */
@@ -267,7 +267,7 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
   // --- Yazma araçları. Hepsi Yazici'dan geçer; ortamda yazmaKlasorleri tanımlı değilse hepsi reddedilir. ---
 
   const KURALLAR =
-    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Aktif yapma, arşivleme ve silme bu araçlarda yoktur.';
+    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Arşivleme ve silme bu araçlarda yoktur; aktif yapma yalnızca surum_aktif_yap ile.';
 
   sunucu.registerTool(
     'surec_olustur',
@@ -378,7 +378,30 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
     arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
       const { surum: s } = await ac(ortam).yazici().kaydet(surum.trim());
 
-      return `Kaydedildi: v${s.no} · ${s.durum} · ${s.id}. Sürüm aktif yapılmadı; denemeyi ve aktif yapmayı platformdan bir insan yapar.`;
+      return `Kaydedildi: v${s.no} · ${s.durum} · ${s.id}. Sürüm aktif yapılmadı; kullanıcı isterse surum_aktif_yap ile aktif yapılır.`;
+    }),
+  );
+
+  sunucu.registerTool(
+    'surum_aktif_yap',
+    {
+      description:
+        'Kaydedilmiş bir deneme (TestMode) sürümünü aktif yapar; platform sürecin önceki aktif sürümünü arşive alır. ' +
+        'Önce platform denetimini çalıştırır; kayıt boş değilse, bekleyen gönderim varsa ya da süreçte zamanlanmış görev veya olay dinleyicisi varsa reddeder. ' +
+        `Arşivleme ve başka durum değişikliği yapmaz. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surum: z.string().describe('Aktif yapılacak sürümün Id\'si (TestMode olmalı)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
+      const { surum: s, oncekiAktif } = await ac(ortam).yazici().aktifYap(surum.trim());
+
+      return [
+        `Aktif yapıldı: v${s.no} · ${s.durum} · ${s.id}.`,
+        oncekiAktif ? `Önceki aktif sürüm v${oncekiAktif.no} (${oncekiAktif.id}) şimdi: ${oncekiAktif.durum}.` : 'Sürecin önceki aktif sürümü yoktu.',
+      ].join('\n');
     }),
   );
 
