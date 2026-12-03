@@ -1,0 +1,160 @@
+<ProcessDefinition Version="4" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Namespaces />
+  <Pools>
+    <Pool Id="10000000-0000-0000-0000-000000000001" Name="Masraf" RootElement="Masraf" DefaultForm="40000000-0000-0000-0000-000000000001" IsAdministrative="False" IsAnonymouslyAccessible="False">
+      <OpeningWork>
+        <Content />
+      </OpeningWork>
+      <ExecutionWork>
+        <Content><![CDATA[var x = 1;
+x = x + 1;]]></Content>
+      </ExecutionWork>
+      <Roles>
+        <Role Id="20000000-0000-0000-0000-000000000001" Name="Yonetici" Caption="Yönetici">
+          <Identity>
+            <Content><![CDATA[$Membership.FindManager($Initiator)]]></Content>
+          </Identity>
+        </Role>
+        <Role Id="20000000-0000-0000-0000-000000000002" Name="Muhasebe" Caption="Muhasebe">
+          <Identity>
+            <Content />
+          </Identity>
+        </Role>
+      </Roles>
+      <Tasks>
+        <Task Id="30000000-0000-0000-0000-000000000001" Name="Giris" Caption="Masraf Girişi" Type="Normal" Module="None" IsInitiator="True">
+          <PreWork>
+            <Content />
+          </PreWork>
+          <PostWork>
+            <Content />
+          </PostWork>
+          <Evaluation Enabled2="False" RunImmediately="False">
+            <Schedule Name="" />
+            <Operation>
+              <Content />
+            </Operation>
+          </Evaluation>
+          <Configurations>
+            <User Role="" Form="40000000-0000-0000-0000-000000000001" />
+            <Event>
+              <EventName />
+              <HandleScript>
+                <Content />
+              </HandleScript>
+            </Event>
+          </Configurations>
+          <Actions>
+            <Action Id="50000000-0000-0000-0000-000000000001" Name="Kaydet" Caption="Taslak Kaydet" Order="0">
+              <AutoSelectRuleScript>
+                <Content />
+              </AutoSelectRuleScript>
+              <Routes>
+                <Route Id="60000000-0000-0000-0000-000000000001" Name="" Target="30000000-0000-0000-0000-000000000001">
+                  <ValidationScript>
+                    <Content />
+                  </ValidationScript>
+                </Route>
+              </Routes>
+            </Action>
+            <Action Id="50000000-0000-0000-0000-000000000002" Name="Gonder" Caption="Onaya Gönder" Order="1">
+              <AutoSelectRuleScript>
+                <Content />
+              </AutoSelectRuleScript>
+              <Routes>
+                <Route Id="60000000-0000-0000-0000-000000000002" Name="" Target="30000000-0000-0000-0000-000000000002">
+                  <ValidationScript>
+                    <Content />
+                  </ValidationScript>
+                </Route>
+              </Routes>
+            </Action>
+          </Actions>
+        </Task>
+        <Task Id="30000000-0000-0000-0000-000000000002" Name="Onay" Caption="Yönetici Onayı" Type="Normal" Module="None" IsInitiator="False">
+          <PreWork>
+            <Content><![CDATA[var toplam = $Xml.EvaluateNumber('Toplam');
+if (toplam > 5000) {
+    $Xml.SetValue('Buyuk', 'true');
+}]]></Content>
+          </PreWork>
+          <PostWork>
+            <Content><![CDATA[$Database.ImportFromXml({ Name: 'Masraflar', XPath: 'Masraflar/Masraf' });]]></Content>
+          </PostWork>
+          <Configurations>
+            <User Role="20000000-0000-0000-0000-000000000001" Form="40000000-0000-0000-0000-000000000001" />
+          </Configurations>
+          <Actions>
+            <Action Id="50000000-0000-0000-0000-000000000003" Name="Onayla" Caption="Onayla" Order="1">
+              <AutoSelectRuleScript>
+                <Content><![CDATA[$Xml.Evaluate('Buyuk') == 'true']]></Content>
+              </AutoSelectRuleScript>
+              <Routes>
+                <Route Id="60000000-0000-0000-0000-000000000003" Name="" Target="30000000-0000-0000-0000-000000000003">
+                  <ValidationScript>
+                    <Content><![CDATA[$Xml.EvaluateNumber('Toplam') > 0]]></Content>
+                  </ValidationScript>
+                </Route>
+              </Routes>
+            </Action>
+            <Action Id="50000000-0000-0000-0000-000000000004" Name="Reddet" Caption="Reddet" Order="0">
+              <Routes>
+                <Route Id="60000000-0000-0000-0000-000000000004" Name="" Target="30000000-0000-0000-0000-000000000001" />
+              </Routes>
+            </Action>
+          </Actions>
+        </Task>
+        <Task Id="30000000-0000-0000-0000-000000000003" Name="Odeme" Caption="Muhasebe İşlemleri" Type="Normal" Module="None" IsInitiator="False">
+          <PreWork>
+            <Content />
+          </PreWork>
+          <Configurations>
+            <User Role="20000000-0000-0000-0000-000000000002" Form="40000000-0000-0000-0000-000000000001" />
+          </Configurations>
+          <Actions />
+        </Task>
+      </Tasks>
+      <Forms>
+        <Form Id="40000000-0000-0000-0000-000000000001" Name="AnaForm" Caption="Masraf Formu">
+          <Script>
+            <Content><![CDATA[$Xml.Bind('Toplam', function () { });]]></Content>
+          </Script>
+          <Contents />
+        </Form>
+      </Forms>
+    </Pool>
+  </Pools>
+  <Screens>
+    <Screen Id="70000000-0000-0000-0000-000000000001" Name="Rapor" Caption="Masraf Raporu" RootElement="Rapor">
+      <Script>
+        <Content />
+      </Script>
+      <Contents />
+    </Screen>
+  </Screens>
+  <Schemas>
+    <Schema Id="80000000-0000-0000-0000-000000000001" Name="EXP" Prefix="EXP" Source="Internal">
+      <Tables>
+        <Table Id="81000000-0000-0000-0000-000000000001" Name="Masraflar" PrimaryKey="" AuthorizeBy="" />
+        <Table Id="81000000-0000-0000-0000-000000000002" Name="Turler" PrimaryKey="" AuthorizeBy="" />
+      </Tables>
+    </Schema>
+  </Schemas>
+  <WebServices>
+    <WebService Name="Libraries" Type="Local" Url="" TestUrl="">
+      <Contracts>
+        <Contract Name="HR" NamespaceURI="">
+          <Operations>
+            <Operation Name="FindManager">
+              <Code>
+                <Content><![CDATA[var p = $Membership.Get(id);
+p;]]></Content>
+              </Code>
+            </Operation>
+          </Operations>
+        </Contract>
+      </Contracts>
+    </WebService>
+  </WebServices>
+  <XmlSchemas />
+</ProcessDefinition>
