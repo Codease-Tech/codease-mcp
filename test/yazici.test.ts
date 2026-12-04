@@ -35,6 +35,15 @@ interface Secenek {
   kilitli?: boolean;
   saveHata?: Error;
   commit?: boolean;
+  /** xmlOku'nun döndüreceği (sunucuda kayıtlı) XML. */
+  sunucuXml?: string;
+  /** getProcessStartInfo'nun her süreç için döndüreceği başlatıcı adım adları. */
+  baslaticilar?: string[];
+  /** initiateByProcess yanıtı. */
+  isId?: unknown;
+  /** getRenderInfo'daki işin sürüm Id'si (klasör denetimi bundan yapılır). */
+  isSurumu?: string;
+  salt?: boolean;
 }
 
 function kur(sec: Secenek = {}) {
@@ -75,7 +84,7 @@ function kur(sec: Secenek = {}) {
 
       return { surec: surecler.find((x) => x.id === s.surecId) as Surec, surum: s };
     },
-    xmlOku: async () => XML,
+    xmlOku: async () => sec.sunucuXml ?? XML,
     onbellegiTemizle: () => void temizleme++,
   };
   const { rpc, kayit } = sahteRpc({
@@ -115,6 +124,29 @@ function kur(sec: Secenek = {}) {
       return undefined;
     },
     'Locks/release': () => undefined,
+    'Domain/getProcessStartInfo': (p: Record<string, unknown>) =>
+      surecler
+        .filter((s) => s.klasorId === p.folderId)
+        .flatMap((s) => (sec.baslaticilar ?? ['Talep']).map((ad, i) => ({ processId: s.id, taskId: `t${i}-${s.id}`, taskName: ad, versionId: `sv-${s.id}`, testMode: true }))),
+    'Domain/initiateByProcess': () => ('isId' in sec ? sec.isId : 'is-1'),
+    'WorkItems/getRenderInfo': () => ({
+      processVersionId: sec.isSurumu ?? 'v2',
+      lockId: 'K1',
+      isReadOnly: sec.salt === true,
+      workItem: { id: 'is-1', caption: 'Talep' },
+      dataRoot: 'Masraf',
+      data: { contents: '<form Id="d"><Masraf><Baslik /><Detay><Tutar>5</Tutar></Detay></Masraf></form>' },
+      actions: [{ id: 'a-save', name: 'Save', requireComment: false }, { id: 'a-red', name: 'Reject', requireComment: true }],
+    }),
+    'WorkItems/commit': () => [],
+    'ProcessVersions/changeState': (p: Record<string, unknown>) => {
+      const s = bul(p.versionId as string);
+
+      if (p.state === 'Active') for (const x of surumler[s.surecId]) if (x.durum === 'Active') x.durum = 'Archived';
+      s.durum = p.state as Surum['durum'];
+
+      return undefined;
+    },
     'ProcessVersions/createVersion': (p: Record<string, unknown>) => {
       const yeni = surum('vYeni', p.processId as string, '3.0.0', 'TestMode');
 
@@ -560,4 +592,247 @@ test('kum havuzu adı birebir karşılaştırılır (noktalama farkı eşleşmez
   await assert.rejects(yazici.gonder('v2', dosya('v2')), /yazmaya açık değil/);
   assert.equal(kayit.length, 0);
   await yazici.gonder('a1', dosya('a1'));
+});
+
+// --- Aktif yapma ---
+
+test('aktifYap: denetimden sonra changeState "Active" çağrılır; önceki aktif sürümün yeni durumu döner; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul } = kur();
+  const { surum: s, oncekiAktif } = await yazici.aktifYap('v2');
+
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p1', versionId: 'v2', state: 'Active' });
+  assert.equal(s.durum, 'Active');
+  assert.equal(oncekiAktif?.id, 'v1');
+  assert.equal(oncekiAktif?.durum, 'Archived');
+  assert.equal(bul('v1').durum, 'Archived');
+  assert.deepEqual(gunluk().map((g) => g.islem), ['aktif-yap']);
+});
+
+test('aktifYap: önceki aktif sürüm yoksa null döner', async () => {
+  const { yazici } = kur();
+
+  assert.equal((await yazici.aktifYap('a1')).oncekiAktif, null);
+});
+
+test('aktifYap: yazma kapalıysa, klasör dışındaysa ya da sürüm TestMode değilse sunucuya gidilmez', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.aktifYap('v2'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.aktifYap('c1'), /yazmaya açık değil/);
+  await assert.rejects(yazici.aktifYap('v1'), /zaten aktif/);
+
+  bul('a1').durum = 'Archived';
+  await assert.rejects(yazici.aktifYap('a1'), /TestMode/);
+
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.aktifYap('a1'), /TestMode/);
+  assert.equal(kayit.length, 0);
+});
+
+test('aktifYap: kaydedilmemiş gönderim varsa (sürüm Editing) reddedilir', async () => {
+  const { yazici, kayit, dosya, ilerlet } = kur();
+
+  await yazici.gonder('v2', dosya('v2'));
+  ilerlet();
+  kayit.length = 0;
+
+  await assert.rejects(yazici.aktifYap('v2'), /Editing.*TestMode/);
+  assert.equal(kayit.length, 0);
+});
+
+test('aktifYap: zamanlanmış görevli ya da olay dinleyicili süreç reddedilir', async () => {
+  for (const [xml, desen] of [
+    [XML.replace('<Evaluation Enabled2="False"', '<Evaluation Enabled2="True"'), /zamanlanmış görev/i],
+    [XML.replace('<EventName />', '<EventName>MailGeldi</EventName>'), /olay dinleyicisi/i],
+  ] as const) {
+    const { yazici, kayit } = kur({ sunucuXml: xml });
+
+    await assert.rejects(yazici.aktifYap('v2'), desen);
+    assert.equal(kayit.length, 0);
+  }
+});
+
+test('aktifYap: denetim kaydı boş değilse changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur({ denetim: [{ Type: 'Warning', Description: 'TableCreate', ObjectName: 'Masraflar' }] });
+
+  await assert.rejects(yazici.aktifYap('v2'), (e: Error) => /aktif yapılmadı/.test(e.message) && /Masraflar/.test(e.message));
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish']);
+  assert.equal(bul('v2').durum, 'TestMode');
+});
+
+test('aktifYap: 5 saniye dolmadan ikinci yazma reddedilir', async () => {
+  const { yazici, ilerlet } = kur();
+
+  await yazici.aktifYap('a1');
+  await assert.rejects(yazici.aktifYap('v2'), /5 saniye/);
+  ilerlet();
+  await yazici.aktifYap('v2');
+});
+
+// --- Arşivleme ---
+
+test('arsivle: aktif sürüm denetimden sonra arşive alınır; aktif sürüm kalmadığı söylenir; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul } = kur();
+  const { surum: s, aktifKalmadi } = await yazici.arsivle('v1');
+
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p1', versionId: 'v1', state: 'Archived' });
+  assert.equal(s.durum, 'Archived');
+  assert.equal(bul('v1').durum, 'Archived');
+  assert.equal(aktifKalmadi, true);
+  assert.deepEqual(gunluk().map((g) => g.islem), ['arsivle']);
+});
+
+test('arsivle: deneme sürümü arşivlenince aktif sürüm durur', async () => {
+  const { yazici, bul } = kur();
+
+  assert.equal((await yazici.arsivle('v2')).aktifKalmadi, false);
+  assert.equal(bul('v1').durum, 'Active');
+});
+
+test('arsivle: yazma kapalıysa, klasör dışındaysa, sürüm Editing ya da zaten arşivdeyse sunucuya gidilmez', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.arsivle('v1'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.arsivle('c1'), /yazmaya açık değil/);
+
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.arsivle('a1'), /Editing/);
+
+  bul('a1').durum = 'Archived';
+  await assert.rejects(yazici.arsivle('a1'), /zaten arşivde/);
+  assert.equal(kayit.length, 0);
+});
+
+test('arsivle: denetim kaydı boş değilse changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur({ denetim: [{ Type: 'Error', Description: 'Bozuk', ObjectName: 'X' }] });
+
+  await assert.rejects(yazici.arsivle('v1'), /arşive alınmadı/);
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish']);
+  assert.equal(bul('v1').durum, 'Active');
+});
+
+// --- Deneme durumuna alma ve iş başlatma ---
+
+test('denemeyeAl: arşivdeki ve aktif sürüm denetimden sonra TestMode olur; günlüğe yazılır', async () => {
+  const { yazici, kayit, bul, ilerlet } = kur();
+
+  bul('a1').durum = 'Archived';
+  assert.equal((await yazici.denemeyeAl('a1')).surum.durum, 'TestMode');
+  assert.deepEqual(adlar(kayit), ['ProcessVersions/validateForPublish', 'ProcessVersions/changeState']);
+  assert.deepEqual(kayit[1][2], { processId: 'p2', versionId: 'a1', state: 'TestMode' });
+
+  ilerlet();
+  assert.equal((await yazici.denemeyeAl('v1')).surum.durum, 'TestMode');
+  assert.deepEqual(gunluk().map((g) => g.islem), ['deneme-yap', 'deneme-yap']);
+});
+
+test('denemeyeAl: zaten TestMode, Editing, klasör dışı ya da denetim kaydı doluysa changeState çağrılmaz', async () => {
+  const { yazici, kayit, bul } = kur();
+
+  await assert.rejects(yazici.denemeyeAl('v2'), /zaten deneme/);
+  bul('a1').durum = 'Editing';
+  await assert.rejects(yazici.denemeyeAl('a1'), /Editing/);
+  await assert.rejects(yazici.denemeyeAl('c1'), /yazmaya açık değil/);
+  assert.equal(kayit.length, 0);
+
+  const dolu = kur({ denetim: [{ Type: 'Error', Description: 'Bozuk', ObjectName: 'X' }] });
+
+  await assert.rejects(dolu.yazici.denemeyeAl('v1'), /deneme durumuna alınmadı/);
+  assert.deepEqual(adlar(dolu.kayit), ['ProcessVersions/validateForPublish']);
+});
+
+test('isBaslat: başlatma listesinden adımı bulur, initiateByProcess ile başlatır ve iş Id döner', async () => {
+  const { yazici, kayit } = kur();
+  const sonuc = await yazici.isBaslat('p1');
+
+  assert.deepEqual(adlar(kayit), ['Domain/getProcessStartInfo', 'Domain/initiateByProcess']);
+  assert.deepEqual(kayit[0][2], { folderId: 'k1' });
+  assert.deepEqual(kayit[1][2], { process: 'p1', task: 't0-p1', version: 'sv-p1' });
+  assert.equal(sonuc.isId, 'is-1');
+  assert.equal(sonuc.adim, 'Talep');
+  assert.equal(sonuc.deneme, true);
+  assert.deepEqual(gunluk().map((g) => g.islem), ['is-baslat']);
+});
+
+test('isBaslat: birden çok başlatıcı adımda ad ister; adla seçer; olmayan adı reddeder', async () => {
+  const { yazici, kayit, ilerlet } = kur({ baslaticilar: ['Talep', 'Toplu Talep'] });
+
+  await assert.rejects(yazici.isBaslat('p1'), /adim verin.*Talep, Toplu Talep/);
+  await assert.rejects(yazici.isBaslat('p1', 'Yok'), /bulunamadı/);
+  assert.ok(!adlar(kayit).includes('Domain/initiateByProcess'));
+
+  ilerlet();
+  assert.equal((await yazici.isBaslat('p1', 'toplu talep')).adim, 'Toplu Talep');
+});
+
+test('isBaslat: yazma kapalıysa ya da klasör dışındaysa sunucuya gidilmez; başlatılabilir adım yoksa ya da Id gelmezse hata', async () => {
+  const kapali = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(kapali.yazici.isBaslat('p1'), /yazma kapalı/);
+  assert.equal(kapali.kayit.length, 0);
+
+  const disarida = kur();
+
+  await assert.rejects(disarida.yazici.isBaslat('p4'), /yazmaya açık değil/);
+  assert.equal(disarida.kayit.length, 0);
+
+  await assert.rejects(kur({ baslaticilar: [] }).yazici.isBaslat('p1'), /başlatılabilecek adım yok/);
+  await assert.rejects(kur({ isId: null }).yazici.isBaslat('p1'), /iş Id'si döndürmedi/);
+});
+
+// --- İş aksiyonu ---
+
+test('isAksiyon: alanları yazar, aksiyonu commit eder; başka alan ve yapı korunur; günlüğe değer yazılmaz', async () => {
+  const { yazici, kayit } = kur();
+  const sonuc = await yazici.isAksiyon('is-1', 'save', { Baslik: 'EEE', 'Detay/Tutar': '7' });
+
+  assert.deepEqual(adlar(kayit), ['WorkItems/getRenderInfo', 'WorkItems/commit']);
+
+  const info = (kayit[1][2] as { commitInfo: Record<string, unknown> }).commitInfo;
+
+  assert.equal(info.workItemId, 'is-1');
+  assert.equal(info.selectedActionId, 'a-save');
+  assert.equal(info.lockId, 'K1');
+  assert.equal(info.data, '<form Id="d"><Masraf><Baslik>EEE</Baslik><Detay><Tutar>7</Tutar></Detay></Masraf></form>');
+  assert.equal(sonuc.aksiyon, 'Save');
+  assert.equal(sonuc.sonrakiIsSayisi, 0);
+
+  const g = gunluk();
+
+  assert.deepEqual(g.map((x) => x.islem), ['is-aksiyon']);
+  assert.ok(!JSON.stringify(g).includes('EEE'));
+});
+
+test('isAksiyon: klasör dışı, salt okunur, olmayan aksiyon, yorumsuz yorum isteyen aksiyon, olmayan alan reddedilir; kilit bırakılır', async () => {
+  for (const [sec, cagri, desen] of [
+    [{ isSurumu: 'c1' }, ['Save', {}], /yazmaya açık değil/],
+    [{ salt: true }, ['Save', {}], /salt okunur/],
+    [{}, ['Onayla', {}], /aksiyonu yok.*Save, Reject/],
+    [{}, ['Reject', {}], /yorum ister/],
+    [{}, ['Save', { Yok: 'x' }], /"Yok" alanı/],
+    [{}, ['Save', { '': 'x' }], /alanı işin verisinde yok/],
+  ] as const) {
+    const { yazici, kayit } = kur(sec);
+
+    await assert.rejects(yazici.isAksiyon('is-1', cagri[0], cagri[1] as Record<string, string>), desen);
+    assert.ok(!adlar(kayit).includes('WorkItems/commit'));
+    assert.ok(adlar(kayit).includes('Locks/release'));
+  }
+});
+
+test('isAksiyon: yazma kapalıysa sunucuya gidilmez', async () => {
+  const { yazici, kayit } = kur({ ortam: { ...ORTAM, yazmaKlasorleri: [] } });
+
+  await assert.rejects(yazici.isAksiyon('is-1', 'Save'), /yazma kapalı/);
+  assert.equal(kayit.length, 0);
 });

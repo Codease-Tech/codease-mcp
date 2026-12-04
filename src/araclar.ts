@@ -15,7 +15,7 @@ import { iskeletCikar, iskeletMetni } from './iskelet.ts';
 export type PlatformKapisi = Pick<Platform, 'klasorler' | 'surecler' | 'surumler' | 'surumBul' | 'xmlOku'>;
 
 /** Yazma araçlarının kullandığı kadarı; bütün denetimler Yazici'dadır. */
-export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec'>;
+export type YaziciKapisi = Pick<Yazici, 'surecOlustur' | 'surumAc' | 'gonder' | 'kaydet' | 'vazgec' | 'aktifYap' | 'arsivle' | 'denemeyeAl' | 'isBaslat' | 'isAksiyon'>;
 
 export interface Bagimlilik {
   /** Testler için: ikisi de verilmezse gerçek bağlantı açılır. */
@@ -267,7 +267,7 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
   // --- Yazma araçları. Hepsi Yazici'dan geçer; ortamda yazmaKlasorleri tanımlı değilse hepsi reddedilir. ---
 
   const KURALLAR =
-    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Aktif yapma, arşivleme ve silme bu araçlarda yoktur.';
+    'Yalnızca ortamın yazmaya açık klasörlerindeki (ortamlar.json → yazmaKlasorleri) süreçlerde çalışır. Silme bu araçlarda yoktur; durum değişikliği yalnızca surum_aktif_yap, surum_arsivle ve surum_deneme_yap ile.';
 
   sunucu.registerTool(
     'surec_olustur',
@@ -378,7 +378,122 @@ export function sunucuKur(bagimlilik: Bagimlilik = {}): McpServer {
     arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
       const { surum: s } = await ac(ortam).yazici().kaydet(surum.trim());
 
-      return `Kaydedildi: v${s.no} · ${s.durum} · ${s.id}. Sürüm aktif yapılmadı; denemeyi ve aktif yapmayı platformdan bir insan yapar.`;
+      return `Kaydedildi: v${s.no} · ${s.durum} · ${s.id}. Sürüm aktif yapılmadı; kullanıcı isterse surum_aktif_yap ile aktif yapılır.`;
+    }),
+  );
+
+  sunucu.registerTool(
+    'surum_aktif_yap',
+    {
+      description:
+        'Kaydedilmiş bir deneme (TestMode) sürümünü aktif yapar; platform sürecin önceki aktif sürümünü arşive alır. ' +
+        'Önce platform denetimini çalıştırır; kayıt boş değilse, bekleyen gönderim varsa ya da süreçte zamanlanmış görev veya olay dinleyicisi varsa reddeder. ' +
+        `Arşivleme ve başka durum değişikliği yapmaz (arşivleme için surum_arsivle). Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surum: z.string().describe('Aktif yapılacak sürümün Id\'si (TestMode olmalı)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
+      const { surum: s, oncekiAktif } = await ac(ortam).yazici().aktifYap(surum.trim());
+
+      return [
+        `Aktif yapıldı: v${s.no} · ${s.durum} · ${s.id}.`,
+        oncekiAktif ? `Önceki aktif sürüm v${oncekiAktif.no} (${oncekiAktif.id}) şimdi: ${oncekiAktif.durum}.` : 'Sürecin önceki aktif sürümü yoktu.',
+      ].join('\n');
+    }),
+  );
+
+  sunucu.registerTool(
+    'surum_arsivle',
+    {
+      description:
+        'Aktif ya da kaydedilmiş deneme (TestMode) sürümünü arşive alır. Önce platform denetimini çalıştırır; kayıt boş değilse ya da sürüm Editing ise reddeder. ' +
+        `Silmez. Aktif sürüm arşivlenince süreçte aktif sürüm kalmayabilir. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surum: z.string().describe('Arşive alınacak sürümün Id\'si (Active ya da TestMode olmalı)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
+      const { surum: s, aktifKalmadi } = await ac(ortam).yazici().arsivle(surum.trim());
+
+      return [
+        `Arşive alındı: v${s.no} · ${s.durum} · ${s.id}.`,
+        ...(aktifKalmadi ? ['Not: Süreçte artık aktif sürüm yok; platform en son deneme sürümünü geçerli sayar (deneme sürümü yoksa yeni akış başlatılamayabilir).'] : []),
+      ].join('\n');
+    }),
+  );
+
+  sunucu.registerTool(
+    'surum_deneme_yap',
+    {
+      description:
+        'Aktif ya da arşivdeki sürümü deneme (TestMode) durumuna alır. Önce platform denetimini çalıştırır; kayıt boş değilse ya da sürüm Editing ise reddeder. ' +
+        `Aktif sürüm deneme durumuna alınınca süreçte aktif sürüm kalmayabilir. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surum: z.string().describe('Deneme durumuna alınacak sürümün Id\'si (Active ya da Archived olmalı)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surum: string }>(async ({ ortam, surum }) => {
+      const { surum: s } = await ac(ortam).yazici().denemeyeAl(surum.trim());
+
+      return `Deneme durumuna alındı: v${s.no} · ${s.durum} · ${s.id}.`;
+    }),
+  );
+
+  sunucu.registerTool(
+    'is_baslat',
+    {
+      description:
+        'Yazmaya açık klasördeki bir süreçte yeni iş (akış) başlatır; platformdaki "başlat" bağlantısıyla aynıdır ve sürecin geçerli sürümünü kullanır. ' +
+        'Başlatıcı adım birden çoksa adim verilmelidir. Form verisi gönderilmez; başlatıcı adımın PreWork betiği çalışır. ' +
+        `Gerçek bir iş kaydı oluşturur, silinmez. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        surec: z.string().describe('Süreç Id ya da süreç adı'),
+        adim: z.string().optional().describe('Başlatıcı adımın adı ya da Id\'si (birden çok başlatıcı adım varsa gerekli)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; surec: string; adim?: string }>(async ({ ortam, surec, adim }) => {
+      const { ortam: o, platform, yazici } = ac(ortam);
+      const sonuc = await yazici().isBaslat(await surecBul(platform, surec), adim);
+
+      return [
+        `İş başlatıldı: ${sonuc.surec.ad} · adım "${sonuc.adim}"${sonuc.deneme ? ' · deneme sürümüyle' : ''} · iş Id ${sonuc.isId}`,
+        `Platformda: ${o.adres}app/#/workitem/${sonuc.isId}`,
+      ].join('\n');
+    }),
+  );
+
+  sunucu.registerTool(
+    'is_aksiyon',
+    {
+      description:
+        'Yazmaya açık klasördeki bir sürecin işine (iş Id) alan değerlerini yazar ve seçilen aksiyonu çalıştırır; platformdaki aksiyon düğmesiyle aynıdır. ' +
+        'alanlar, kök elemana göre yol → değer eşlemesidir (ör. {"Description": "metin"}); yalnızca işin verisinde olan alanlar yazılır. ' +
+        `Adımın PostWork betiği çalışır ve akış ilerler; geri alınmaz. Kullanıcı açıkça istemeden çağırmayın. ${KURALLAR}`,
+      inputSchema: {
+        ortam: z.string().describe('Ortam adı'),
+        is: z.string().describe('İş (work item) Id'),
+        aksiyon: z.string().describe('Aksiyon adı ya da Id (ör. "Save")'),
+        alanlar: z.record(z.string(), z.string()).optional().describe('Yazılacak alanlar: yol → değer'),
+        yorum: z.string().optional().describe('Aksiyon yorumu (yorum isteyen aksiyonlarda gerekli)'),
+      },
+      annotations: GERI_DONUSSUZ,
+    },
+    arac<{ ortam: string; is: string; aksiyon: string; alanlar?: Record<string, string>; yorum?: string }>(async ({ ortam, is, aksiyon, alanlar, yorum }) => {
+      const sonuc = await ac(ortam).yazici().isAksiyon(is.trim(), aksiyon, alanlar ?? {}, yorum);
+
+      return [
+        `Aksiyon çalıştı: ${sonuc.surec.ad} · iş "${sonuc.is}" · "${sonuc.aksiyon}".`,
+        ...(sonuc.sonrakiIsSayisi !== null ? [`Bu kullanıcıya açılan sonraki iş sayısı: ${sonuc.sonrakiIsSayisi}.`] : []),
+      ].join('\n');
     }),
   );
 

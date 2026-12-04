@@ -1,3 +1,4 @@
+import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Ortam } from '../ayar.ts';
@@ -675,4 +676,269 @@ export class Yazici {
     this.oku.onbellegiTemizle();
     this.gunluk('vazgec', { surecId: surec.id, surumId: surum.id, surumNo: surum.no });
   }
+
+  /**
+   * Deneme (TestMode) sürümünü aktif yapar. Platform, sürecin önceki aktif sürümünü arşive alır.
+   * Bekleyen gönderim, zamanlanmış görev, olay dinleyicisi ya da boş olmayan denetim kaydı varsa reddeder.
+   */
+  async aktifYap(surumId: string): Promise<{ surum: Surum; oncekiAktif: Surum | null }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    if (surum.durum === 'Active') throw new AppError(`v${surum.no} sürümü zaten aktif.`, 409);
+    // Kaydedilmemiş gönderim varken sürüm Editing'dedir; o da burada reddedilir.
+    if (surum.durum !== 'TestMode') throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca kaydedilmiş deneme (TestMode) sürümü aktif yapılır.`, 403);
+
+    const iskelet = iskeletCikar(await this.oku.xmlOku(surum.id));
+
+    if (iskelet.zamanlanmis.length > 0) throw new AppError(`Zamanlanmış görev içeren süreç MCP ile aktif yapılmaz: ${iskelet.zamanlanmis.join('; ')}`, 403);
+    if (iskelet.olaylar.length > 0) throw new AppError(`Olay dinleyicisi içeren süreç MCP ile aktif yapılmaz: ${iskelet.olaylar.join('; ')}`, 403);
+
+    const oncekiAktif = (await this.oku.surumler(surec.id)).surumler.find((s) => s.durum === 'Active' && s.id !== surum.id) ?? null;
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; aktif yapılmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'Active' });
+
+    this.gunluk('aktif-yap', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiAktifId: oncekiAktif?.id ?? null });
+
+    // Aktif yapma oldu; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'Active' as const };
+    const oncekiSonra = oncekiAktif
+      ? ((await this.oku.surumler(surec.id).catch(() => null))?.surumler.find((s) => s.id === oncekiAktif.id) ?? oncekiAktif)
+      : null;
+
+    return { surum: sonra, oncekiAktif: oncekiSonra };
+  }
+
+  /**
+   * Aktif ya da deneme (TestMode) sürümünü arşive alır. Platform arayüzü gibi önce denetimi çalıştırır.
+   * Editing (bekleyen gönderim ya da başkasının düzenlemesi) ve zaten arşivdeki sürüm reddedilir. Silme yoktur.
+   */
+  async arsivle(surumId: string): Promise<{ surum: Surum; aktifKalmadi: boolean }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const oncekiDurum = surum.durum;
+
+    if (surum.durum === 'Archived') throw new AppError(`v${surum.no} sürümü zaten arşivde.`, 409);
+    if (surum.durum !== 'Active' && surum.durum !== 'TestMode') {
+      throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca aktif ya da kaydedilmiş deneme (TestMode) sürümü arşive alınır.`, 403);
+    }
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; arşive alınmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'Archived' });
+
+    this.gunluk('arsivle', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiDurum });
+
+    // Arşivleme oldu; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'Archived' as const };
+    const kalan = await this.oku.surumler(surec.id).catch(() => null);
+
+    return { surum: sonra, aktifKalmadi: oncekiDurum === 'Active' && !!kalan && !kalan.surumler.some((s) => s.durum === 'Active') };
+  }
+
+  /**
+   * Aktif ya da arşivdeki sürümü deneme (TestMode) durumuna alır. Platform arayüzü gibi önce denetimi çalıştırır.
+   * Editing ve zaten TestMode olan sürüm reddedilir.
+   */
+  async denemeyeAl(surumId: string): Promise<{ surum: Surum }> {
+    this.acikMi();
+
+    const { surec, surum } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const oncekiDurum = surum.durum;
+
+    if (surum.durum === 'TestMode') throw new AppError(`v${surum.no} sürümü zaten deneme (TestMode) durumunda.`, 409);
+    if (surum.durum !== 'Active' && surum.durum !== 'Archived') {
+      throw new AppError(`v${surum.no} sürümünün durumu ${surum.durum}; yalnızca aktif ya da arşivdeki sürüm deneme durumuna alınır.`, 403);
+    }
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const denetim = await this.denetle(surec.id, surum.id);
+
+    if (denetim.length > 0) {
+      throw new AppError(`Platform denetimi boş değil; deneme durumuna alınmadı:\n${denetim.map(denetimSatiri).join('\n')}`, 409);
+    }
+
+    await this.rpc.call<unknown>('ProcessVersions', 'changeState', { processId: surec.id, versionId: surum.id, state: 'TestMode' });
+
+    this.gunluk('deneme-yap', { surecId: surec.id, surumId: surum.id, surumNo: surum.no, oncekiDurum });
+
+    // Durum değişti; bundan sonraki okuma hatası sonucu "başarısız" göstermemeli.
+    const sonra = (await this.taze(surum.id).catch(() => null))?.surum ?? { ...surum, durum: 'TestMode' as const };
+
+    return { surum: sonra };
+  }
+
+  /**
+   * Bir süreçte yeni iş başlatır (platformdaki "başlat" bağlantısıyla aynı çağrı). Başlatılabilir adımlar klasörün
+   * başlatma listesinden (getProcessStartInfo) alınır; birden çok varsa adım adı ister. Form verisi gönderilmez.
+   */
+  async isBaslat(surecId: string, adim?: string): Promise<{ surec: Surec; adim: string; surumId: string; deneme: boolean; isId: string }> {
+    this.acikMi();
+
+    const { surec } = await this.oku.surumler(surecId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const liste = await this.rpc.call<unknown>('Domain', 'getProcessStartInfo', { folderId: surec.klasorId });
+    const adimlar = (Array.isArray(liste) ? liste : [])
+      .map((h) => (h ?? {}) as Record<string, unknown>)
+      .filter((h) => String(h.processId ?? '').toLowerCase() === surec.id.toLowerCase())
+      .map((h) => ({ id: String(h.taskId ?? ''), ad: String(h.taskName ?? ''), surumId: String(h.versionId ?? ''), deneme: h.testMode === true }));
+
+    if (adimlar.length === 0) {
+      throw new AppError(`"${surec.ad}" sürecinde başlatılabilecek adım yok (geçerli sürüm yok ya da başlatıcı adımın formu yok).`, 404);
+    }
+
+    const aranan = adim?.trim().toLowerCase();
+    const secilen = aranan ? adimlar.filter((a) => a.ad.toLowerCase() === aranan || a.id.toLowerCase() === aranan) : adimlar;
+
+    if (secilen.length !== 1) {
+      throw new AppError(
+        `${aranan ? `"${adim}" adlı başlatıcı adım bulunamadı` : 'Birden çok başlatıcı adım var; adim verin'}. Başlatılabilir adımlar: ${adimlar.map((a) => a.ad).join(', ')}.`,
+        400,
+      );
+    }
+
+    const hedef = secilen[0];
+
+    this.beklemeDoldu();
+    this.yazmaBasliyor();
+
+    const isId = await this.rpc.call<unknown>('Domain', 'initiateByProcess', { process: surec.id, task: hedef.id, version: hedef.surumId });
+
+    if (typeof isId !== 'string' || isId === '') throw new AppError('Sunucu iş Id\'si döndürmedi; işin başlayıp başlamadığını platformdan kontrol edin.', 502);
+
+    this.gunluk('is-baslat', { surecId: surec.id, surumId: hedef.surumId, adim: hedef.ad, isId });
+
+    return { surec, adim: hedef.ad, surumId: hedef.surumId, deneme: hedef.deneme, isId };
+  }
+
+  /**
+   * Bir işin formuna alan değerlerini yazar ve seçilen aksiyonu çalıştırır (platformdaki aksiyon düğmesiyle aynı çağrı).
+   * Alanlar kök elemana göre yol olarak verilir ("Description", "Satirlar/Satir/Tutar"); yalnızca formda olan eleman yazılır, yeni eleman açılmaz.
+   */
+  async isAksiyon(
+    isId: string,
+    aksiyon: string,
+    alanlar: Record<string, string> = {},
+    yorum?: string,
+  ): Promise<{ surec: Surec; is: string; aksiyon: string; sonrakiIsSayisi: number | null }> {
+    this.acikMi();
+    this.beklemeDoldu();
+
+    const info = (await this.rpc.call<Record<string, unknown> | null>('WorkItems', 'getRenderInfo', { workItemId: isId })) ?? {};
+    const kilit = info.lockId ?? null;
+    const birak = async (): Promise<void> => {
+      if (kilit) await this.rpc.call('Locks', 'release', { id: kilit }).catch(() => undefined);
+    };
+
+    let hazir: { surec: Surec; isAdi: string; aksiyonId: string; aksiyonAdi: string; xml: string };
+
+    try {
+      hazir = await this.isHazirla(info, aksiyon, alanlar, yorum);
+    } catch (e) {
+      await birak();
+
+      throw e;
+    }
+
+    this.yazmaBasliyor();
+
+    const sonuc = await this.rpc.call<unknown>('WorkItems', 'commit', {
+      commitInfo: { lockId: kilit ?? undefined, workItemId: isId, selectedActionId: hazir.aksiyonId, data: hazir.xml, comments: yorum ?? '' },
+    });
+
+    this.gunluk('is-aksiyon', { surecId: hazir.surec.id, isId, aksiyon: hazir.aksiyonAdi, alanlar: Object.keys(alanlar) });
+
+    return { surec: hazir.surec, is: hazir.isAdi, aksiyon: hazir.aksiyonAdi, sonrakiIsSayisi: Array.isArray(sonuc) ? sonuc.length : null };
+  }
+
+  private async isHazirla(
+    info: Record<string, unknown>,
+    aksiyon: string,
+    alanlar: Record<string, string>,
+    yorum?: string,
+  ): Promise<{ surec: Surec; isAdi: string; aksiyonId: string; aksiyonAdi: string; xml: string }> {
+    const surumId = String(info.processVersionId ?? '');
+
+    if (!surumId) throw new AppError('İş bulunamadı ya da sunucu işin sürecini döndürmedi.', 404);
+
+    const { surec } = await this.taze(surumId);
+
+    this.klasorIzinli(surec.klasorYolu);
+
+    const isBilgisi = (info.workItem ?? {}) as Record<string, unknown>;
+    const isAdi = String(isBilgisi.caption ?? isBilgisi.name ?? '');
+
+    if (info.isReadOnly === true) throw new AppError(`"${isAdi}" işi bu kullanıcı için salt okunur; aksiyon alınamaz.`, 403);
+
+    const aksiyonlar = (Array.isArray(info.actions) ? info.actions : []).map((a) => (a ?? {}) as Record<string, unknown>);
+    const aranan = aksiyon.trim().toLowerCase();
+    const secilen = aksiyonlar.find((a) => String(a.name ?? '').toLowerCase() === aranan || String(a.id ?? '').toLowerCase() === aranan);
+
+    if (!secilen) {
+      throw new AppError(`"${aksiyon}" aksiyonu yok. Bu işin aksiyonları: ${aksiyonlar.map((a) => String(a.name ?? '')).join(', ') || '(yok)'}.`, 400);
+    }
+
+    if (secilen.requireComment === true && !yorum?.trim()) throw new AppError(`"${String(secilen.name)}" aksiyonu yorum ister; yorum verin.`, 400);
+
+    const icerik = String(((info.data ?? {}) as Record<string, unknown>).contents ?? '');
+    const belge = new DOMParser().parseFromString(icerik, 'text/xml');
+    const kokAdi = String(info.dataRoot ?? '');
+    const formKoku = belge.documentElement;
+    const veriKoku = formKoku && kokAdi ? altEleman(formKoku, kokAdi) : null;
+
+    if (!veriKoku) throw new AppError(`İşin verisinde "${kokAdi || '(kök yok)'}" kök elemanı bulunamadı.`, 502);
+
+    for (const [yol, deger] of Object.entries(alanlar)) {
+      let el: XElement | null = veriKoku;
+
+      for (const parca of yol.split('/').map((p) => p.trim()).filter(Boolean)) {
+        el = el ? altEleman(el, parca) : null;
+      }
+
+      if (!el || el === veriKoku) throw new AppError(`"${yol}" alanı işin verisinde yok; yalnızca formda olan alanlar yazılır.`, 400);
+
+      while (el.firstChild) el.removeChild(el.firstChild);
+      el.appendChild(belge.createTextNode(deger));
+    }
+
+    return { surec, isAdi, aksiyonId: String(secilen.id), aksiyonAdi: String(secilen.name), xml: new XMLSerializer().serializeToString(belge) };
+  }
+}
+
+function altEleman(ust: XElement, ad: string): XElement | null {
+  for (let n = ust.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 1 && (n as XElement).nodeName === ad) return n as XElement;
+  }
+
+  return null;
 }
