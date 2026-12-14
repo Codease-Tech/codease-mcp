@@ -912,3 +912,11 @@ test('inspectWorkItem: returns actions and the data XML below the root, releases
   await assert.rejects(off.writer.inspectWorkItem('wi-1'), /Writing is disabled/);
   assert.equal(off.record.length, 0);
 });
+
+test('startWorkItem: step names match without regard to case and accents (ayarlar = Ayarlar, izin talebi = İzin Talebi); a wrong name still lists the steps', async () => {
+  const { writer } = setup({ initiators: ['Ayarlar', 'İzin Talebi'] });
+
+  assert.equal((await writer.startWorkItem('p1', 'ayarlar')).step, 'Ayarlar');
+  assert.equal((await setup({ initiators: ['Ayarlar', 'İzin Talebi'] }).writer.startWorkItem('p1', 'izin talebi')).step, 'İzin Talebi');
+  await assert.rejects(setup({ initiators: ['Ayarlar', 'İzin Talebi'] }).writer.startWorkItem('p1', 'Settings'), /not found.*Ayarlar, İzin Talebi/);
+});

@@ -235,3 +235,28 @@ test('queryData: invalid names and unknown comparisons are rejected before any r
   await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR', table: 'T', columns: ['A'], where: [{ column: 'A', comparison: 'Like', value: 'x' }] }), /Unknown comparison/);
   assert.equal(record.length, 0);
 });
+
+test('processes(): the full index is cached for minutes (one listProcesses per folder), a folder query is not, clearCache drops it', async () => {
+  const { p, record, advanceClock } = setup();
+  const lists = () => record.filter((k) => k[1] === 'listProcesses').length;
+
+  await p.processes();
+  assert.equal(lists(), 3);
+  advanceClock(120_000);
+  await p.processes();
+  assert.equal(lists(), 3, 'second full listing comes from the index');
+  advanceClock(200_000);
+  await p.processes();
+  assert.equal(lists(), 6, 'the index expires after 5 minutes');
+  p.clearCache();
+  await p.processes();
+  assert.equal(lists(), 9);
+});
+
+test('startSteps: names of the steps startable in the process, from the folder start list', async () => {
+  const { p } = setup({
+    'Domain/getProcessStartInfo': [{ processId: 'p2', taskName: 'Ayarlar', testMode: true }, { processId: 'p2', taskName: 'İzin Talebi', testMode: false }, { processId: 'other', taskName: 'X' }],
+  });
+
+  assert.deepEqual(await p.startSteps({ id: 'P2', name: 'Leave Request', folderId: '2', folderPath: 'HR / Leave' }), [{ name: 'Ayarlar', testMode: true }, { name: 'İzin Talebi', testMode: false }]);
+});

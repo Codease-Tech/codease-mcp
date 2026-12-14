@@ -36,6 +36,8 @@ const STATES: Record<string, VersionState> = { '0': 'Active', '1': 'TestMode', '
 const STATE_NAMES: readonly VersionState[] = ['Active', 'TestMode', 'Editing', 'Archived'];
 
 const CACHE_MS = 30_000;
+/** The whole process index (every folder) is slow to build, so it is kept longer; clearCache() drops it. */
+const INDEX_MS = 5 * 60_000;
 
 const loginCommand = (environment: string): string => `npm run login -- ${environment}`;
 
@@ -83,6 +85,7 @@ interface RawFolder {
 /** Reads the processes of an environment. Contains no writing call; the transport below rejects them as well. */
 export class Platform {
   private readonly cache = new Map<string, { time: number; promise: Promise<unknown> }>();
+  private index: { time: number; promise: Promise<Process[]> } | null = null;
 
   constructor(
     private readonly rpc: RpcTransport,
@@ -93,6 +96,7 @@ export class Platform {
   /** Called before and after write operations: subsequent reads come from the server. */
   clearCache(): void {
     this.cache.clear();
+    this.index = null;
   }
 
   /** Caches the promise: identical concurrent requests collapse into one call; errors are not cached. */
@@ -150,6 +154,31 @@ export class Platform {
   }
 
   async processes(folderId?: string): Promise<Process[]> {
+    if (folderId) return this.processesOf(folderId);
+
+    if (this.index && this.clock() - this.index.time < INDEX_MS) return this.index.promise;
+
+    const promise = this.processesOf();
+
+    this.index = { time: this.clock(), promise };
+    promise.catch(() => {
+      if (this.index?.promise === promise) this.index = null;
+    });
+
+    return promise;
+  }
+
+  /** Names of the steps a user can start in a process (the folder's start list); read only. */
+  async startSteps(process: Process): Promise<Array<{ name: string; testMode: boolean }>> {
+    const list = await this.call<unknown>('Domain', 'getProcessStartInfo', { folderId: process.folderId }, true);
+
+    return (Array.isArray(list) ? list : [])
+      .map((h) => (h ?? {}) as Record<string, unknown>)
+      .filter((h) => String(h.processId ?? '').toLowerCase() === process.id.toLowerCase())
+      .map((h) => ({ name: String(h.taskName ?? ''), testMode: h.testMode === true }));
+  }
+
+  private async processesOf(folderId?: string): Promise<Process[]> {
     const folders = await this.folders();
     const selected = folderId ? folders.filter((k) => k.id.toLowerCase() === folderId.toLowerCase()) : folders;
 

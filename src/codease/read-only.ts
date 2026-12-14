@@ -14,6 +14,8 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'processversions/editgraph',
   // read-only data query (the platform runs GetData; the caller needs the right to the process named in Referrer)
   'datastore/executequery',
+  // start steps of a folder's processes (read only; used by list_start_steps)
+  'domain/getprocessstartinfo',
 ]);
 
 /**

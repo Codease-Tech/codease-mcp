@@ -19,7 +19,7 @@ import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
 
 /** The part of the platform the tools use; tests pass a fake. */
-export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml' | 'queryData'>;
+export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml' | 'queryData' | 'startSteps'>;
 
 /** The part of the writer the write tools use; all checks live in Writer. */
 export type WriterPort = Pick<Writer, 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction' | 'inspectWorkItem'>;
@@ -443,6 +443,29 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       const { version: s } = await open(environment).writer().setTestMode(version.trim());
 
       return `Moved to test: v${s.number} · ${s.state} · ${s.id}.`;
+    }),
+  );
+
+  server.registerTool(
+    'list_start_steps',
+    {
+      description:
+        'Lists the steps a user can start in a process (the names to give start_work_item as step). Names are in the process\'s own language (e.g. "Ayarlar", not "Settings"); never guess one, call this first. ' + RULES,
+      inputSchema: {
+        environment: z.string().describe('Environment name'),
+        process: z.string().describe('Process Id or process name'),
+      },
+      annotations: READ_ONLY,
+    },
+    tool<{ environment: string; process: string }>(async ({ environment, process }) => {
+      const { platform } = open(environment);
+      const id = await findProcess(platform, process);
+      const { process: found } = await platform.versions(id);
+      const steps = await platform.startSteps(found);
+
+      if (steps.length === 0) return `Process "${found.name}" has no startable step (no current version, or the start step has no form).`;
+
+      return [`Process: ${found.name} · ${found.id}`, 'Startable steps:', ...steps.map((s) => `- ${s.name}${s.testMode ? ' (test version)' : ''}`)].join('\n');
     }),
   );
 

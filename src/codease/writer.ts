@@ -820,7 +820,10 @@ export class Writer {
     }
 
     const wanted = step?.trim().toLowerCase();
-    const selected = wanted ? steps.filter((a) => a.name.toLowerCase() === wanted || a.id.toLowerCase() === wanted) : steps;
+    const fold = (v: string): string => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().trim();
+    const exact = wanted ? steps.filter((a) => a.name.toLowerCase() === wanted || a.id.toLowerCase() === wanted) : steps;
+    // accent- and case-insensitive fallback ("ayarlar" = "Ayarlar", "izin talebi" = "İzin Talebi")
+    const selected = exact.length > 0 || !wanted ? exact : steps.filter((a) => fold(a.name) === fold(wanted));
 
     if (selected.length !== 1) {
       throw new AppError(
