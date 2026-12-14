@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GeminiClient, cleanSchema, toContents } from '../src/agent/llm/gemini.ts';
+import { GeminiClient, decodeEncoded, toContents, toGeminiSchema } from '../src/agent/llm/gemini.ts';
 import type { LlmRequest } from '../src/agent/llm/types.ts';
 import { AppError } from '../src/errors.ts';
 
@@ -79,8 +79,38 @@ test('history: assistant tool calls (with signature) and consecutive tool result
   ]);
 });
 
-test('cleanSchema removes $schema/additionalProperties at any depth', () => {
-  assert.deepEqual(cleanSchema({ $schema: 's', type: 'object', additionalProperties: false, properties: { a: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {} } } } }), { type: 'object', properties: { a: { type: 'array', items: { type: 'object', properties: {} } } } });
+test('schema: unsupported keywords are dropped at any depth; a free-form object becomes JSON text and is decoded back from the model answer', async () => {
+  const schema = {
+    $schema: 's', type: 'object', additionalProperties: false, required: ['action'],
+    properties: {
+      action: { type: 'string', description: 'which' },
+      fields: { description: 'Fields to write', type: 'object', propertyNames: { type: 'string' }, additionalProperties: { type: 'string' } },
+      list: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { a: { type: 'number', minimum: 1 } } } },
+    },
+  };
+  const { parameters, encoded } = toGeminiSchema(schema);
+
+  assert.deepEqual(encoded, [['fields']]);
+  assert.deepEqual(parameters, {
+    type: 'object', required: ['action'],
+    properties: {
+      action: { type: 'string', description: 'which' },
+      fields: { type: 'string', description: 'Fields to write. Give this as a JSON object written as text, e.g. {"key":"value"}.' },
+      list: { type: 'array', items: { type: 'object', properties: { a: { type: 'number', minimum: 1 } } } },
+    },
+  });
+  assert.ok(!JSON.stringify(parameters).includes('propertyNames') && !JSON.stringify(parameters).includes('additionalProperties'));
+
+  assert.deepEqual(decodeEncoded({ action: 'x', fields: '{"A":"1"}' }, encoded), { action: 'x', fields: { A: '1' } });
+  assert.deepEqual(decodeEncoded({ fields: 'not json' }, encoded), { fields: 'not json' }, 'invalid text is left for the tool input check');
+  assert.deepEqual(decodeEncoded({ fields: { A: '1' } }, encoded), { fields: { A: '1' } }, 'an object that already is one is kept');
+
+  // end to end: the request carries the text form, the returned call carries the decoded object
+  const f = fake(() => flow([ev([{ functionCall: { name: 'work_item_action', args: { action: 'x', fields: '{"A":"1"}' } } }], 'STOP')]));
+  const r = await client(f.fetchImpl).chat({ ...BASE, tools: [{ name: 'work_item_action', description: 'd', schema, readOnly: false, destructive: true }] });
+
+  assert.equal(f.calls[0].body.tools[0].functionDeclarations[0].parameters.properties.fields.type, 'string');
+  assert.deepEqual(r.toolCalls[0].input, { action: 'x', fields: { A: '1' } });
 });
 
 test('HTTP errors: key problems, rate limit, 5xx and others map to localised keys; the key never leaks', async () => {

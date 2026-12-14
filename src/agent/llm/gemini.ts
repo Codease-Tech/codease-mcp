@@ -28,13 +28,15 @@ export class GeminiClient implements LlmClient {
   }
 
   async chat(request: LlmRequest, options: { signal?: AbortSignal; chunk?: (text: string) => void } = {}): Promise<LlmResponse> {
+    const declarations = request.tools.map((a) => ({ name: a.name, description: a.description, ...toGeminiSchema(a.schema) }));
+    const encodedPaths = new Map(declarations.map((d) => [d.name, d.encoded]));
     const res = await this.fetchImpl(`${this.base}/models/${encodeURIComponent(this.model)}:streamGenerateContent?alt=sse`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.o.key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: request.system }] },
         contents: toContents(request.messages),
-        ...(request.tools.length ? { tools: [{ functionDeclarations: request.tools.map((a) => ({ name: a.name, description: a.description, parameters: cleanSchema(a.schema) })) }] } : {}),
+        ...(request.tools.length ? { tools: [{ functionDeclarations: declarations.map((d) => ({ name: d.name, description: d.description, parameters: d.parameters })) }] } : {}),
         ...(request.maxTokens ? { generationConfig: { maxOutputTokens: request.maxTokens } } : {}),
       }),
       signal: options.signal,
@@ -69,7 +71,7 @@ export class GeminiClient implements LlmClient {
         if (part.thought === true) continue;
 
         if (part.functionCall?.name) {
-          const args = part.functionCall.args;
+          const args = decodeEncoded(part.functionCall.args, encodedPaths.get(part.functionCall.name) ?? []);
           const valid = typeof args === 'object' && args !== null && !Array.isArray(args);
 
           toolCalls.push({
@@ -196,13 +198,75 @@ export function toContents(messages: Message[]): Array<{ role: 'user' | 'model';
   return contents;
 }
 
-/** Gemini accepts an OpenAPI subset of JSON Schema: drop `$schema`, `additionalProperties` and similar keywords. */
-export function cleanSchema(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(cleanSchema);
+const KEPT_KEYS = new Set(['type', 'description', 'enum', 'format', 'nullable', 'minimum', 'maximum', 'minItems', 'maxItems', 'required', 'title']);
 
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => k !== '$schema' && k !== 'additionalProperties' && k !== '$id').map(([k, v]) => [k, cleanSchema(v)]));
+/**
+ * Gemini accepts only an OpenAPI subset of JSON Schema: keywords outside it (`propertyNames`, `additionalProperties`,
+ * `$schema`, ...) are dropped, and a nested object without declared properties (a free-form map such as
+ * `work_item_action.fields`) is rejected by the API, so it is declared as a STRING that carries the JSON text; its path is
+ * returned in `encoded` and the model's answer is parsed back by `decodeEncoded`.
+ */
+export function toGeminiSchema(schema: Record<string, unknown>): { parameters: unknown; encoded: string[][] } {
+  const encoded: string[][] = [];
+
+  return { parameters: convert(schema, [], encoded), encoded };
+}
+
+function convert(node: unknown, path: string[], encoded: string[][]): unknown {
+  if (Array.isArray(node)) return node.map((x) => convert(x, path, encoded));
+  if (!node || typeof node !== 'object') return node;
+
+  const o = node as Record<string, unknown>;
+  const props = o.properties as Record<string, unknown> | undefined;
+
+  if (o.type === 'object' && path.length > 0 && (!props || Object.keys(props).length === 0)) {
+    encoded.push(path);
+
+    return { type: 'string', description: `${typeof o.description === 'string' ? `${o.description}. ` : ''}Give this as a JSON object written as text, e.g. {"key":"value"}.` };
   }
 
-  return value;
+  const out: Record<string, unknown> = {};
+
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'properties' && v && typeof v === 'object') out.properties = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([name, child]) => [name, convert(child, [...path, name], encoded)]));
+    else if (k === 'items') out.items = convert(v, path, encoded);
+    else if (k === 'anyOf') out.anyOf = convert(v, path, encoded);
+    else if (KEPT_KEYS.has(k)) out[k] = v;
+  }
+
+  if (o.type === 'object' && !out.properties) out.properties = {};
+
+  return out;
+}
+
+/** Parses the JSON text the model gave for each encoded free-form object back into an object (left as is when it is not valid JSON). */
+export function decodeEncoded(args: unknown, paths: string[][]): unknown {
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return args;
+
+  const copy = structuredClone(args) as Record<string, unknown>;
+
+  for (const path of paths) {
+    let holder: Record<string, unknown> | undefined = copy;
+
+    for (const key of path.slice(0, -1)) {
+      const next: unknown = holder?.[key];
+
+      holder = next && typeof next === 'object' && !Array.isArray(next) ? (next as Record<string, unknown>) : undefined;
+    }
+
+    const last = path[path.length - 1];
+    const value = holder?.[last];
+
+    if (holder && typeof value === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(value);
+
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) holder[last] = parsed;
+      } catch {
+        // stays text; the tool's input check reports it
+      }
+    }
+  }
+
+  return copy;
 }
