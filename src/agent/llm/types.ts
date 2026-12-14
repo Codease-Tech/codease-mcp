@@ -11,6 +11,8 @@ export interface ToolCall {
   input: Record<string, unknown>;
   /** Why the arguments sent by the model could not be parsed (broken JSON, not an object); the input is then `{}`. */
   inputError?: string;
+  /** Provider data that must come back unchanged with the call (Gemini's thought signature). */
+  signature?: string;
 }
 
 export interface LlmRequest {

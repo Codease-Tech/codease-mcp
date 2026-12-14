@@ -12,7 +12,7 @@
   header label{margin:0;font-weight:400} header select{font:inherit;margin-left:6px}
   h1{font-size:20px} section{background:#fff;border:1px solid #e3e8ef;border-radius:10px;padding:18px;margin-bottom:16px}
   label{display:block;font-weight:600;margin:14px 0 4px} small{display:block;color:#6b7684;font-weight:400}
-  input,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #cfd6e0;border-radius:6px;box-sizing:border-box}
+  input,textarea,select{width:100%;font:inherit;padding:8px 10px;border:1px solid #cfd6e0;border-radius:6px;box-sizing:border-box}
   textarea{min-height:72px} button{font:inherit;padding:8px 16px;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer;margin-top:16px}
   button.secondary{background:#fff;color:#1c2430;border:1px solid #cfd6e0;margin-left:8px}
   .notice{margin-top:12px;padding:8px 12px;border-radius:6px} .notice.error{background:#fdecea;color:#8a1f17} .notice.ok{background:#e8f5e9;color:#1b5e20}
@@ -58,12 +58,20 @@
       <input id="tenant-folders">
     </div>
     <div id="operator-fields">
+    <label for="settings-provider" data-i18n="providerLabel">Model provider</label>
+    <select id="settings-provider"><option value="openrouter" data-i18n="providerOpenRouter">OpenRouter</option><option value="gemini" data-i18n="providerGemini">Google Gemini (direct)</option></select>
+    <div id="key-openrouter">
     <label for="settings-key"><span data-i18n="keyLabel">OpenRouter API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
     <input id="settings-key" type="password" autocomplete="off">
+    </div>
+    <div id="key-gemini" hidden>
+    <label for="settings-gemini-key"><span data-i18n="geminiKeyLabel">Gemini API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
+    <input id="settings-gemini-key" type="password" autocomplete="off">
+    </div>
     <label for="settings-model"><span data-i18n="modelLabel">Model</span> <small data-i18n="modelHint">OpenRouter name, e.g. anthropic/claude-sonnet-5.5 or google/gemini-3.8-flash</small></label>
     <input id="settings-model" list="settings-models">
     <datalist id="settings-models">
-      <option value="anthropic/claude-sonnet-5.5"><option value="anthropic/claude-opus-5.5"><option value="anthropic/claude-haiku-5.5">
+      <option value="gemini-3.8-flash"><option value="gemini-3.6-flash"><option value="anthropic/claude-sonnet-5.5"><option value="anthropic/claude-opus-5.5"><option value="anthropic/claude-haiku-5.5">
       <option value="google/gemini-3.8-flash"><option value="google/gemini-3.6-flash"><option value="google/gemini-3.5-flash-lite"><option value="google/gemini-4-hydrogen">
     </datalist>
     <label for="settings-tenants"><span data-i18n="tenantsLabel">Tenants and write folders</span> <small data-i18n="tenantsHint">One per line: address | folders open for writing (comma separated). With no folder, writing is off for that tenant.</small></label>

@@ -15,7 +15,9 @@ test('without a file the defaults are returned and no file is created', () => {
   const a = d.read();
 
   assert.deepEqual(a, {
+    provider: 'openrouter',
     openrouterApiKey: '',
+    geminiApiKey: '',
     model: 'anthropic/claude-sonnet-5.5',
     tenants: [],
     allowedOrigins: [],

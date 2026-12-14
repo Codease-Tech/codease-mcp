@@ -70,6 +70,14 @@
 
   function commaList(value) { return value.split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
 
+  function showProvider() {
+    var gemini = $('settings-provider').value === 'gemini';
+    $('key-gemini').hidden = !gemini;
+    $('key-openrouter').hidden = gemini;
+  }
+
+  $('settings-provider').addEventListener('change', showProvider);
+
   function showSettings(s) {
     var operator = s.scope === 'operator';
     $('operator-fields').hidden = !operator;
@@ -81,6 +89,10 @@
     }
 
     $('settings-daily-limit').value = s.tenantDailyMessageLimit || 0;
+    $('settings-provider').value = s.provider || 'openrouter';
+    showProvider();
+    $('settings-gemini-key').value = '';
+    $('settings-gemini-key').placeholder = s.geminiApiKey || text.keyNotSet;
     $('settings-key').value = '';
     $('settings-key').placeholder = s.openrouterApiKey || text.keyNotSet;
     $('settings-model').value = s.model;
@@ -146,6 +158,7 @@
     }
 
     var body = {
+      provider: $('settings-provider').value,
       model: $('settings-model').value.trim(),
       tenants: textToTenants($('settings-tenants').value),
       allowedOrigins: lines($('settings-origins').value),
@@ -154,6 +167,7 @@
       sessionMinutes: Number($('settings-session-minutes').value),
       tenantDailyMessageLimit: Number($('settings-daily-limit').value),
     };
+    if ($('settings-gemini-key').value.trim()) body.geminiApiKey = $('settings-gemini-key').value.trim();
     if ($('settings-key').value.trim()) body.openrouterApiKey = $('settings-key').value.trim();
 
     api('PUT', 'settings', body).then(saved).catch(failed);

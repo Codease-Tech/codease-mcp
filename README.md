@@ -14,7 +14,7 @@ One shared core, two thin entry points:
 |---|---|---|
 | Start | `npm run server` (spawned by your MCP client, e.g. `claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts`) | `npm run agent` (long-running HTTP server, `http://localhost:8787`, admin panel `/admin/`) |
 | Entry point | `src/server.ts` | `src/agent/main.ts` (HTTP, sessions, admin, LLM loop under `src/agent/`) |
-| Who calls the tools | your MCP client (Claude Code, Claude Desktop…) | the built-in LLM loop (OpenRouter) on behalf of a CodEase user |
+| Who calls the tools | your MCP client (Claude Code, Claude Desktop…) | the built-in LLM loop (OpenRouter or Gemini) on behalf of a CodEase user |
 | Configuration | `environments.json` + `tokens.json` under `CODEASE_MCP_HOME` (default `~/.codease-mcp`); log in with `npm run login` | `<data dir>/settings.json`, managed from `/admin/`; the user's CodEase token comes with each request and is never stored |
 | Work folder / audit log | `~/.codease-mcp/work/`, `~/.codease-mcp/audit.jsonl` | `<data dir>/sessions/<id>/work/` (per session), `<data dir>/records/audit.jsonl` |
 
@@ -39,7 +39,7 @@ Only bootstrap values (needed before the settings can be read) come from the env
 | `CODEASE_MCP_HOME` | env | stdio config root; default `~/.codease-mcp` |
 | `CODEASE_MCP_OPERATOR_KEY` | env | operator key (≥ 16 characters) that enables the operator login in `/admin/`; without it the global settings cannot be edited from the panel (a notice is logged at startup) |
 | `CODEASE_MCP_TENANTS` | env, **first-run seed only** | comma-separated tenants written to the settings only while they contain no tenant; ignored afterwards (a warning is logged at startup if it differs from the stored list) |
-| OpenRouter key, model | settings (`/admin/`, operator) | key shown masked; empty keeps it |
+| `provider` (`openrouter` or `gemini`), OpenRouter key, Gemini key, model | settings (`/admin/`, operator) | keys shown masked; empty keeps them. With `gemini` the model is a bare Gemini name (`gemini-3.8-flash`; `google/` prefix accepted) and the key goes straight to Google's `generateContent` API, no OpenRouter account needed |
 | `tenants` (address or pattern + write folders) | settings (`/admin/`, operator; a tenant administrator edits only their own write folders) | see below |
 | `allowedOrigins` | settings (`/admin/`, operator) | extra CORS origins |
 | `tenantDailyMessageLimit` | settings (`/admin/`, operator) | chat messages per tenant per UTC day; 0 = off; in memory (resets on restart); exceeded → 429 |
@@ -51,7 +51,7 @@ Fixed security constants (not settings): request body limit 64 KB, admin login l
 ### Setup
 
 1. Set `CODEASE_MCP_OPERATOR_KEY` (and, on first setup, at least one tenant with `CODEASE_MCP_TENANTS`), then open `/admin/` → **Server operator? Log in with the operator key**.
-2. As operator, enter the **OpenRouter API key** and the **model** (e.g. `anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`).
+2. As operator, pick the **provider** and enter its API key and the **model** (OpenRouter: `anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`; Gemini direct: `gemini-3.8-flash`).
 3. **Tenants and write folders** (operator): one per line, `address | folder, folder`. If no folder is given, writing is off for that tenant; the write safeguards are the same as with stdio.
 4. **Allowed page origins (CORS):** extra page origins; the origins of the listed tenants are always allowed.
 5. Add it to the shell's module list: `{"id":"mcp-process","name":"Process Assistant","widgetUrl":"https://<server>/widget.js"}`.

@@ -13,6 +13,7 @@ import { agentTurn, trimHistory, type AgentEvent } from './loop.ts';
 import type { Message } from './llm/types.ts';
 import { SettingsStore, tenantEnvironment, type AgentSettings, type Tenant } from './settings.ts';
 import { AdminSessions, LoginLimiter, adminLogin, operatorKeyMatches, verifyUser } from './identity.ts';
+import { GeminiClient } from './llm/gemini.ts';
 import { OpenRouterClient } from './llm/openrouter.ts';
 import type { LlmClient } from './llm/types.ts';
 import { SessionStore, type Session } from './session.ts';
@@ -73,9 +74,13 @@ export function corsAllowed(settings: AgentSettings, origin: string): boolean {
   return originMatches([...settings.allowedOrigins, ...settings.tenants.map((k) => k.address)], origin);
 }
 
+/** The API key of the selected provider ('' = not configured). */
+const providerKey = (a: AgentSettings): string => (a.provider === 'gemini' ? a.geminiApiKey : a.openrouterApiKey);
+const defaultLlm = (a: AgentSettings): LlmClient => (a.provider === 'gemini' ? new GeminiClient({ key: a.geminiApiKey, model: a.model }) : new OpenRouterClient({ key: a.openrouterApiKey, model: a.model }));
+
 const BODY_LIMIT = 64 * 1024;
 const COOKIE = 'ca_mcp_admin';
-const OPERATOR_EDITABLE_FIELDS = new Set(['openrouterApiKey', 'model', 'tenants', 'allowedOrigins', 'tenantDailyMessageLimit', 'stepLimit', 'historyLimit', 'sessionMinutes']);
+const OPERATOR_EDITABLE_FIELDS = new Set(['provider', 'openrouterApiKey', 'geminiApiKey', 'model', 'tenants', 'allowedOrigins', 'tenantDailyMessageLimit', 'stepLimit', 'historyLimit', 'sessionMinutes']);
 /** Files whose `'__CODEASE_I18N__'` placeholder is replaced by their message catalogs (all locales) when served. */
 const I18N_FILES: Record<string, readonly string[]> = { '/widget.js': ['widget.'], '/admin/i18n.js': ['adminUi.'] };
 const I18N_PLACEHOLDER = "'__CODEASE_I18N__'";
@@ -158,7 +163,7 @@ export function createHttpServer(b: HttpDeps): Server {
     const user = await verifyUser(tenantEnvironment(tenant), token, b.fetchImpl);
 
     if (typeof body.text !== 'string' || !body.text.trim()) throw userError('chat.emptyMessage', {}, 400);
-    if (!config.openrouterApiKey || !config.model) throw userError('chat.notConfigured', {}, 503);
+    if (!providerKey(config) || !config.model) throw userError('chat.notConfigured', {}, 503);
     if (!daily.take(tenant.address, config.tenantDailyMessageLimit)) throw userError('chat.dailyLimit', { limit: config.tenantDailyMessageLimit }, 429);
 
     let session: Session;
@@ -178,7 +183,7 @@ export function createHttpServer(b: HttpDeps): Server {
     const locale = requestLocale(req);
     const culture = requestCulture(req);
     const controller = new AbortController();
-    const redact = (message: string): string => [token, config.openrouterApiKey].reduce((s, x) => (x ? s.split(x).join('***') : s), message);
+    const redact = (message: string): string => [token, config.openrouterApiKey, config.geminiApiKey].reduce((s, x) => (x ? s.split(x).join('***') : s), message);
     const write = (event: string, data: unknown): void => {
       if (!res.writableEnded && !res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
@@ -193,7 +198,7 @@ export function createHttpServer(b: HttpDeps): Server {
 
     try {
       const newText = await agentTurn({
-        llm: (b.makeLlm ?? ((a) => new OpenRouterClient({ key: a.openrouterApiKey, model: a.model })))(config),
+        llm: (b.makeLlm ?? defaultLlm)(config),
         system: b.systemPrompt(locale, culture),
         history: session.history,
         text: body.text,
@@ -415,7 +420,7 @@ export function createHttpServer(b: HttpDeps): Server {
 
         if (path === '/api/config' && req.method === 'GET') {
           const a = b.settings.read();
-          const ready = Boolean(a.openrouterApiKey && a.model);
+          const ready = Boolean(providerKey(a) && a.model);
 
           return writeJson(res, 200, { ready, model: ready ? a.model : null, locale: requestLocale(req) });
         }

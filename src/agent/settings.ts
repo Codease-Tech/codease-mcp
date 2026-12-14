@@ -13,8 +13,14 @@ export interface Tenant {
   writeFolders: string[];
 }
 
+export type Provider = 'openrouter' | 'gemini';
+
 export interface AgentSettings {
+  /** Which service answers: OpenRouter (key below) or Google Gemini directly (`geminiApiKey`). */
+  provider: Provider;
   openrouterApiKey: string;
+  geminiApiKey: string;
+  /** OpenRouter model name with provider prefix, or a Gemini model name ("gemini-3.8-flash"; a leading "google/" is accepted). */
   model: string;
   tenants: Tenant[];
   /** Page origin patterns whose browsers may call the chat API (CORS), besides the origins of the allowed tenants. */
@@ -62,9 +68,8 @@ export class SettingsStore {
 
   write(partial: Partial<AgentSettings>): AgentSettings {
     const current = this.read();
-    const key = partial.openrouterApiKey;
-    const keep = key === undefined || key === '' || key.startsWith(MASK_PREFIX);
-    const next = validate({ ...current, ...partial, openrouterApiKey: keep ? current.openrouterApiKey : key });
+    const keepKey = (given: string | undefined, now: string): string => (given === undefined || given === '' || (typeof given === 'string' && given.startsWith(MASK_PREFIX)) ? now : given);
+    const next = validate({ ...current, ...partial, openrouterApiKey: keepKey(partial.openrouterApiKey, current.openrouterApiKey), geminiApiKey: keepKey(partial.geminiApiKey, current.geminiApiKey) });
 
     mkdirSync(dirname(this.file), { recursive: true });
 
@@ -89,14 +94,16 @@ export class SettingsStore {
 
   masked(): MaskedSettings {
     const settings = this.read();
-    const key = settings.openrouterApiKey;
+    const mask = (key: string): string => (!key ? '' : key.length > 8 ? `${MASK_PREFIX}${key.slice(-4)}` : MASK_PREFIX);
 
-    return { ...settings, openrouterApiKey: !key ? '' : key.length > 8 ? `${MASK_PREFIX}${key.slice(-4)}` : MASK_PREFIX };
+    return { ...settings, openrouterApiKey: mask(settings.openrouterApiKey), geminiApiKey: mask(settings.geminiApiKey) };
   }
 
   private defaultSettings(): AgentSettings {
     return {
+      provider: 'openrouter',
       openrouterApiKey: '',
+      geminiApiKey: '',
       model: 'anthropic/claude-sonnet-5.5',
       tenants: [],
       allowedOrigins: [],
@@ -167,7 +174,8 @@ function validate(s: AgentSettings, lenient = false): AgentSettings {
     return value.trim();
   };
 
-  if (typeof s.openrouterApiKey !== 'string') throw userError('settings.keyMustBeText', {}, 400);
+  if (typeof s.openrouterApiKey !== 'string' || typeof s.geminiApiKey !== 'string') throw userError('settings.keyMustBeText', {}, 400);
+  if (s.provider !== 'openrouter' && s.provider !== 'gemini') throw userError('settings.providerInvalid', {}, 400);
 
   const seen = new Set<string>();
   const tenants = list('field.tenants', s.tenants).flatMap((entry): Tenant[] => {
@@ -206,9 +214,16 @@ function validate(s: AgentSettings, lenient = false): AgentSettings {
     throw userError('settings.originInvalid', { value: String(origin) }, 400);
   }))];
 
+  // Gemini takes bare model names; "google/<name>" is accepted, any other provider prefix is an OpenRouter name and would fail.
+  const model = text('field.model', s.model);
+
+  if (!lenient && s.provider === 'gemini' && model.includes('/') && !model.startsWith('google/')) throw userError('settings.modelNotGemini', { model }, 400);
+
   return {
+    provider: s.provider,
     openrouterApiKey: s.openrouterApiKey.trim(),
-    model: text('field.model', s.model),
+    geminiApiKey: s.geminiApiKey.trim(),
+    model,
     tenants,
     allowedOrigins,
     tenantDailyMessageLimit: intInRange('field.tenantDailyMessageLimit', s.tenantDailyMessageLimit, 0, 1_000_000),

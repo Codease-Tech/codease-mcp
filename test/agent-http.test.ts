@@ -760,3 +760,22 @@ for (const locale of LOCALES) {
     assert.equal(message(await chat(guarded.port, 'TOKEN-A', { text: 'x' }, A, culture)), t(locale, 'chat.tenantUnsafe'));
   });
 }
+
+test('provider gemini: ready depends on the Gemini key, not the OpenRouter key; the operator can switch the provider and the masked key never leaks', async () => {
+  const s = await setup();
+  const config = async () => JSON.parse((await httpRequest(s.port, 'GET', '/api/config')).text);
+  const h = { cookie: cookieValue(await operatorInput(s.port)) };
+
+  assert.equal((await config()).ready, true);
+  const put = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { provider: 'gemini', model: 'gemini-3.8-flash' } });
+  assert.equal(put.state, 200);
+  assert.equal((await config()).ready, false, 'no Gemini key yet');
+
+  const withKey = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { geminiApiKey: 'AIza-secret-9876' } });
+  assert.equal(JSON.parse(withKey.text).geminiApiKey, '••••9876');
+  assert.ok(!withKey.text.includes('AIza-secret'));
+  assert.deepEqual(await config(), { ready: true, model: 'gemini-3.8-flash', locale: 'en' });
+
+  const tenant = { cookie: cookieValue(await input(s.port)) };
+  assert.ok(!(await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: tenant })).text.includes('9876'), 'a tenant administrator never sees keys');
+});
