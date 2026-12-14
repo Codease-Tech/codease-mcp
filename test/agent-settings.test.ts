@@ -22,7 +22,7 @@ test('without a file the defaults are returned and no file is created', () => {
     tenants: [],
     allowedOrigins: [],
     tenantDailyMessageLimit: 0,
-    stepLimit: 25,
+    stepLimit: 40,
     historyLimit: 40,
     sessionMinutes: 120,
     workRoot: join(dir, 'sessions'),

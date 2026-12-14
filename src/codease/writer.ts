@@ -903,6 +903,7 @@ export class Writer {
 
       this.ensureFolderAllowed(process.folderPath);
 
+      if (globalThis.process.env.CODEASE_MCP_DEBUG) console.error(`[render-info] keys=${Object.keys(info).join(',')} data=${Object.keys((info.data ?? {}) as object).join(',')}`);
       const workItemInfo = (info.workItem ?? {}) as Record<string, unknown>;
       const content = String(((info.data ?? {}) as Record<string, unknown>).contents ?? '');
       const rootName = String(info.dataRoot ?? '');

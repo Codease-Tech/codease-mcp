@@ -68,6 +68,7 @@
     '.msg.assistant p{margin:0 0 10px}.msg.assistant p:last-child{margin-bottom:0}' +
     '.msg.assistant ul,.msg.assistant ol{margin:4px 0 10px;padding-left:24px}.msg.assistant li{margin:3px 0}' +
     '.msg.assistant strong{font-weight:600}' +
+    '.tablewrap{overflow-x:auto;margin:6px 0 10px}.msg.assistant table{border-collapse:collapse;font-size:14px}.msg.assistant th,.msg.assistant td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}.msg.assistant th{background:var(--paper);font-weight:600}' +
     '.msg.assistant code{font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--paper);border-radius:6px;padding:1px 5px}' +
     '.msg.error{font-size:14px;color:var(--red);background:var(--red-tint);padding:12px 16px;border-radius:16px}' +
     '.open{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:14px;font-weight:500;border:0;border-radius:999px;background:var(--blue-tint);color:var(--on-tint);padding:4px 14px;margin:2px 2px;cursor:pointer;text-decoration:none}' +
@@ -172,8 +173,31 @@
     }
 
     var list = null;
+    var table = null;
+    function cells(line) { return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); }
     String(source).split('\n').forEach(function (raw) {
       var line = raw.replace(/\s+$/, '');
+      if (/^\s*\|.*\|\s*$/.test(line)) {
+        list = null;
+        if (/^[\s|:\-]+$/.test(line)) return; // the header separator row
+        if (!table) {
+          var wrap = el('div', 'tablewrap');
+          table = el('table');
+          wrap.appendChild(table);
+          box.appendChild(wrap);
+          table.header = true;
+        }
+        var tr = el('tr');
+        cells(line).forEach(function (c) {
+          var td = el(table.header ? 'th' : 'td');
+          inline(td, c.replace(/<br\s*\/?>/gi, ' '));
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+        table.header = false;
+        return;
+      }
+      table = null;
       var bullet = /^\s*[-*]\s+(.*)$/.exec(line);
       if (bullet) {
         if (!list) { list = el('ul'); box.appendChild(list); }

@@ -108,7 +108,7 @@ export class SettingsStore {
       tenants: [],
       allowedOrigins: [],
       tenantDailyMessageLimit: 0,
-      stepLimit: 25,
+      stepLimit: 40,
       historyLimit: 40,
       sessionMinutes: 120,
       workRoot: join(dirname(this.file), 'sessions'),

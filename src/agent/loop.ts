@@ -67,6 +67,8 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
 
       const result = await runTool(g, call);
 
+      if (process.env.CODEASE_MCP_DEBUG) console.error(`[tool] ${call.name} ${result.error ? 'ERROR' : 'ok'}: ${result.text.slice(0, 300).replace(/\s+/g, ' ')}`);
+
       messages.push({ role: 'tool', callId: call.id, text: truncate(result.text), error: result.error });
       anyRan = true;
     }
