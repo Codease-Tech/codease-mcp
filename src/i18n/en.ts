@@ -90,6 +90,8 @@ export const en = {
   'widget.newChat': 'New chat',
   'widget.placeholder': 'Ask about your processes or request a change…',
   'widget.send': 'Send',
+  'widget.hero': 'What would you like to change?',
+  'widget.openInCodease': 'Open in CodEase',
   'widget.greeting': 'Hello! We can review and edit your CodEase processes together. What would you like to do?',
   'widget.noToken': 'Could not get the CodEase session; reload the page and log in again.',
   'widget.requestFailed': 'Request failed ({status}).',

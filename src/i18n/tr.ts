@@ -80,6 +80,8 @@ export const tr: Messages = {
   'widget.newChat': 'Yeni sohbet',
   'widget.placeholder': 'Süreçler hakkında sorun ya da bir değişiklik isteyin…',
   'widget.send': 'Gönder',
+  'widget.hero': 'Neyi değiştirmek istersiniz?',
+  'widget.openInCodease': 'CodEase\'de aç',
   'widget.greeting': 'Merhaba! CodEase süreçlerinizi birlikte inceleyip düzenleyebiliriz. Ne yapmak istersiniz?',
   'widget.noToken': 'CodEase oturumu alınamadı; sayfayı yenileyip yeniden giriş yapın.',
   'widget.requestFailed': 'İstek başarısız ({status}).',

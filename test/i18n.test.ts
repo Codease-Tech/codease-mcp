@@ -58,6 +58,8 @@ function fakeDom() {
     disabled = false;
     scrollTop = 0;
     scrollHeight = 0;
+    style: Record<string, string> = {};
+    scrollHeight2 = 0;
     attributes: Record<string, string> = {};
     listeners: Record<string, Array<(e: unknown) => void>> = {};
     constructor(readonly tag: string) {}
@@ -69,7 +71,7 @@ function fakeDom() {
     all(): Node[] { return [this, ...this.children.flatMap((c) => c.all())]; }
   }
 
-  return { Node, document: { currentScript: null, createElement: (tag: string) => new Node(tag) } };
+  return { Node, document: { currentScript: null, createElement: (tag: string) => new Node(tag), createElementNS: (_ns: string, tag: string) => new Node(tag), createTextNode: (text: string) => { const n = new Node('#text'); n.textContent = text; return n; } } };
 }
 
 function loadWidget() {
@@ -106,13 +108,13 @@ for (const locale of LOCALES) {
     const texts = nodes.map((n) => n.textContent);
     const textarea = nodes.find((n) => n.tag === 'textarea')!;
 
-    assert.ok(texts.includes(t(locale, 'widget.greeting')));
+    assert.ok(texts.includes(t(locale, 'widget.hero')));
     assert.ok(texts.includes(t(locale, 'widget.newChat')));
-    assert.ok(texts.includes(t(locale, 'widget.send')));
+    assert.equal(nodes.find((n) => n.tag === 'button' && n.attributes['aria-label'])!.attributes['aria-label'], t(locale, 'widget.send'));
     assert.equal(textarea.placeholder, t(locale, 'widget.placeholder'));
 
     textarea.value = 'hello';
-    for (const fn of nodes.find((n) => n.textContent === t(locale, 'widget.send'))!.listeners.click) fn({});
+    for (const fn of nodes.find((n) => n.tag === 'form')!.listeners.submit) fn({ preventDefault() {} });
     await new Promise((r) => setTimeout(r, 20));
 
     assert.equal(requests[0].url, 'https://assistant.example/api/chat');
@@ -126,7 +128,7 @@ test('widget: unknown ctx.locale falls back to English; raw file (no injected ca
   const { dom, module } = loadWidget();
   const root = new dom.Node('root');
   module.mount(root, ctxFor('xx', null));
-  assert.ok(root.all().some((n) => n.textContent === t('en', 'widget.greeting')));
+  assert.ok(root.all().some((n) => n.textContent === t('en', 'widget.hero')));
 
   const raw = fakeDom();
   const registered: Array<{ mount: (r: unknown, c: unknown) => void }> = [];

@@ -80,6 +80,8 @@ export const de: Messages = {
   'widget.newChat': 'Neuer Chat',
   'widget.placeholder': 'Fragen Sie zu Ihren Prozessen oder bitten Sie um eine Änderung…',
   'widget.send': 'Senden',
+  'widget.hero': 'Was möchten Sie ändern?',
+  'widget.openInCodease': 'In CodEase öffnen',
   'widget.greeting': 'Hallo! Wir können Ihre CodEase-Prozesse gemeinsam prüfen und bearbeiten. Was möchten Sie tun?',
   'widget.noToken': 'Die CodEase-Sitzung konnte nicht abgerufen werden; laden Sie die Seite neu und melden Sie sich erneut an.',
   'widget.requestFailed': 'Anfrage fehlgeschlagen ({status}).',

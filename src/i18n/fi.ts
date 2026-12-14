@@ -80,6 +80,8 @@ export const fi: Messages = {
   'widget.newChat': 'Uusi keskustelu',
   'widget.placeholder': 'Kysy prosesseistasi tai pyydä muutosta…',
   'widget.send': 'Lähetä',
+  'widget.hero': 'Mitä haluaisit muuttaa?',
+  'widget.openInCodease': 'Avaa CodEasessa',
   'widget.greeting': 'Hei! Voimme tarkastella ja muokata CodEase-prosessejasi yhdessä. Mitä haluaisit tehdä?',
   'widget.noToken': 'CodEase-istuntoa ei saatu; lataa sivu uudelleen ja kirjaudu uudelleen sisään.',
   'widget.requestFailed': 'Pyyntö epäonnistui ({status}).',

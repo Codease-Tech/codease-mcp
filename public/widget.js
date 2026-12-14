@@ -35,32 +35,113 @@
   }
 
   var CSS =
-    ':host{all:initial}*{box-sizing:border-box}' +
-    '.panel{height:100%;display:flex;flex-direction:column;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c2430;background:#fff}' +
-    '.top{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid #e3e8ef;font-weight:600}' +
-    '.top button{font:inherit;font-weight:400;font-size:12px;border:1px solid #cfd6e0;background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer}' +
-    '.list{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}' +
-    '.m{max-width:78%;padding:8px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word}' +
-    '.m.me{align-self:flex-end;background:#1f6feb;color:#fff}' +
-    '.m.assistant{align-self:flex-start;background:#f0f3f8}' +
-    '.m.error{align-self:flex-start;background:#fdecea;color:#8a1f17}' +
-    '.status{align-self:flex-start;font-size:12px;color:#6b7684}' +
-    '.confirm{align-self:flex-start;max-width:90%;border:2px solid #e65100;background:#fff8f0;border-radius:10px;padding:10px 12px}' +
-    '.confirm b{display:block;margin-bottom:4px}' +
-    '.confirm pre{margin:6px 0;max-height:180px;overflow:auto;background:#fff;border:1px solid #f0d9c4;border-radius:6px;padding:6px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}' +
-    '.confirm button{font:inherit;padding:5px 14px;border-radius:6px;border:1px solid #cfd6e0;background:#fff;cursor:pointer;margin-right:8px}' +
-    '.confirm button.yes{background:#1f6feb;color:#fff;border-color:#1f6feb}' +
-    '.confirm .result{font-size:12px;color:#6b7684}' +
-    '.bottom{display:flex;gap:8px;padding:10px 14px;border-top:1px solid #e3e8ef}' +
-    'textarea{flex:1;resize:none;font:inherit;padding:8px 10px;border:1px solid #cfd6e0;border-radius:8px;min-height:40px;max-height:140px}' +
-    '.send{font:inherit;padding:0 16px;border:0;border-radius:8px;background:#1f6feb;color:#fff;cursor:pointer}' +
-    '.send[disabled]{opacity:.5;cursor:default}';
+    ':host{all:initial}*{box-sizing:border-box}[hidden]{display:none!important}' +
+    '.shell{--sheet:#fff;--paper:#f0f4f9;--hover:#e3e8ef;--ink:#1f1f1f;--ink-weak:#5f6368;--line:#c9cdd2;--blue:#0b57d0;--blue-deep:#0842a0;--blue-tint:#d3e3fd;--on-blue:#fff;--on-tint:#041e49;--bubble:#e9eef6;--red:#b3261e;--red-tint:#fceeee;--warn:#7a4d00;--warn-tint:#fff4dc;--g1:#4285f4;--g2:#9b72cb;--g3:#d96570;' +
+    'height:100%;display:flex;flex-direction:column;color-scheme:light;font:400 15px/1.65 "Google Sans Text","Google Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--sheet);-webkit-font-smoothing:antialiased}' +
+    '@media (prefers-color-scheme:dark){.shell{--sheet:#131314;--paper:#1e1f20;--hover:#333537;--ink:#e3e3e3;--ink-weak:#9aa0a6;--line:#444746;--blue:#a8c7fa;--blue-deep:#d3e3fd;--blue-tint:#1f3760;--on-blue:#062e6f;--on-tint:#d3e3fd;--bubble:#333537;--red:#f2b8b5;--red-tint:#3a2020;--warn:#ffd98a;--warn-tint:#3a2f14;color-scheme:dark}}' +
+    '.chat{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}' +
+    '.chat>*{width:100%;max-width:680px;margin-inline:auto}' +
+    '.tools{flex:none;display:flex;justify-content:flex-end;padding:10px 16px 0}' +
+    '.ghost{font:inherit;font-size:13px;font-weight:500;border:0;border-radius:999px;background:transparent;color:var(--ink-weak);padding:6px 14px;cursor:pointer}' +
+    '.ghost:hover{background:var(--hover);color:var(--ink)}' +
+    '.messages{flex:1;min-height:0;overflow-y:auto;padding:16px 16px 12px;display:flex;flex-direction:column;gap:24px}' +
+    '.msg{overflow-wrap:anywhere}' +
+    '.msg.user{align-self:flex-end;max-width:85%;padding:12px 20px;background:var(--bubble);border-radius:24px 6px 24px 24px;white-space:pre-wrap}' +
+    '.msg.assistant{font-size:16px;line-height:1.75}' +
+    '.msg.assistant p{margin:0 0 10px}.msg.assistant p:last-child{margin-bottom:0}' +
+    '.msg.assistant ul,.msg.assistant ol{margin:4px 0 10px;padding-left:24px}.msg.assistant li{margin:3px 0}' +
+    '.msg.assistant strong{font-weight:600}' +
+    '.msg.assistant code{font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--paper);border-radius:6px;padding:1px 5px}' +
+    '.msg.error{font-size:14px;color:var(--red);background:var(--red-tint);padding:12px 16px;border-radius:16px}' +
+    '.open{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:14px;font-weight:500;border:0;border-radius:999px;background:var(--blue-tint);color:var(--on-tint);padding:4px 14px;margin:2px 2px;cursor:pointer;text-decoration:none}' +
+    '.open:hover{filter:brightness(.96)}' +
+    '.status{align-self:flex-start;font-size:13px;color:var(--ink-weak)}' +
+    '.confirm{align-self:stretch;border-radius:20px;background:var(--warn-tint);color:var(--warn);padding:14px 18px}' +
+    '.confirm b{display:block;margin-bottom:2px;font-weight:600}' +
+    '.confirm pre{margin:8px 0;max-height:180px;overflow:auto;background:var(--sheet);color:var(--ink);border-radius:12px;padding:8px 10px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}' +
+    '.confirm .row{display:flex;gap:8px;flex-wrap:wrap}' +
+    '.btn{font:inherit;font-size:14px;font-weight:500;padding:8px 18px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}' +
+    '.btn:hover{background:var(--hover)}.btn:disabled{opacity:.55;cursor:default}' +
+    '.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--on-blue)}.btn.primary:hover{background:var(--blue-deep);border-color:var(--blue-deep)}' +
+    '.confirm .result{font-size:13px}' +
+    '.hero{display:none;text-align:center;font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.01em;padding:0 16px 4px;margin-block:0;background:linear-gradient(90deg,var(--g1) 10%,var(--g2) 50%,var(--g3) 90%);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+    '.composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 8px;margin-bottom:16px;padding:10px 12px 10px 20px;border-radius:28px;background:var(--paper);width:calc(100% - 32px)}' +
+    'textarea{border:0;background:transparent;color:inherit;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:8px 0;min-height:40px;max-height:180px;outline:none}' +
+    'textarea::placeholder{color:var(--ink-weak)}' +
+    '.send{width:40px;height:40px;border:0;border-radius:50%;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;cursor:pointer}' +
+    '.send:hover{background:var(--blue-deep)}.send[disabled]{opacity:.4;cursor:default}' +
+    '.shell[data-empty="true"] .chat{justify-content:center;gap:20px;padding-bottom:56px}' +
+    '.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages,.shell[data-empty="true"] .tools{display:none}' +
+    '.shell[data-empty="true"] .composer{margin-bottom:0}' +
+    ':focus-visible{outline:2px solid var(--blue);outline-offset:2px}';
 
   function el(name, cls, text) {
     var e = document.createElement(name);
     if (cls) e.className = cls;
     if (text !== undefined) e.textContent = text;
     return e;
+  }
+
+  var SVG = 'http://www.w3.org/2000/svg';
+
+  /** The round "send" arrow, built with DOM calls (no innerHTML anywhere in this file). */
+  function arrowIcon() {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', 'M10 16V4m0 0-5 5m5-5 5 5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /**
+   * Renders assistant text safely (only textContent / createElement): paragraphs, "- " lists, **bold**, `code`, and http(s)
+   * links as an "open in CodEase" button that goes through ctx.open (the shell minimizes itself and navigates).
+   */
+  function renderRich(box, source, openUrl, openLabel) {
+    while (box.firstChild) box.removeChild(box.firstChild);
+
+    function inline(parent, line) {
+      var parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)<>"']+)/);
+      parts.forEach(function (part) {
+        if (!part) return;
+        if (part.slice(0, 2) === '**' && part.slice(-2) === '**' && part.length > 4) parent.appendChild(el('strong', '', part.slice(2, -2)));
+        else if (part.charAt(0) === '`' && part.slice(-1) === '`' && part.length > 2) parent.appendChild(el('code', '', part.slice(1, -1)));
+        else if (/^https?:\/\//.test(part)) {
+          var link = el('a', 'open', openLabel);
+          link.href = part;
+          link.title = part;
+          link.addEventListener('click', function (e) { e.preventDefault(); openUrl(part); });
+          parent.appendChild(link);
+        } else parent.appendChild(document.createTextNode(part));
+      });
+    }
+
+    var list = null;
+    String(source).split('\n').forEach(function (raw) {
+      var line = raw.replace(/\s+$/, '');
+      var bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+      if (bullet) {
+        if (!list) { list = el('ul'); box.appendChild(list); }
+        var li = el('li');
+        inline(li, bullet[1]);
+        list.appendChild(li);
+        return;
+      }
+      list = null;
+      if (!line.trim()) return;
+      var p = el('p');
+      inline(p, line);
+      box.appendChild(p);
+    });
   }
 
   /** Headers of a chat request: token, tenant root and the user's raw CodEase culture (the server reduces it to a locale). */
@@ -86,30 +167,44 @@
     style.textContent = CSS;
     host.appendChild(style);
 
-    var root = el('div', 'panel');
-    var parent = el('div', 'top');
-    parent.appendChild(el('span', '', ''));
-    var newChat = el('button', '', text.newChat);
+    var root = el('div', 'shell');
+    root.setAttribute('data-empty', 'true');
+    var chat = el('div', 'chat');
+    var tools = el('div', 'tools');
+    var newChat = el('button', 'ghost', text.newChat);
     newChat.type = 'button';
-    parent.appendChild(newChat);
-    var list = el('div', 'list');
+    tools.appendChild(newChat);
+    var list = el('div', 'messages');
     list.setAttribute('role', 'log');
     list.setAttribute('aria-live', 'polite');
-    var bottom = el('div', 'bottom');
+    var hero = el('h1', 'hero', text.hero);
+    var composer = el('form', 'composer');
     var input = document.createElement('textarea');
     input.rows = 1;
     input.placeholder = text.placeholder;
-    var push = el('button', 'send', text.send);
-    push.type = 'button';
-    bottom.appendChild(input);
-    bottom.appendChild(push);
-    root.appendChild(parent);
-    root.appendChild(list);
-    root.appendChild(bottom);
+    input.setAttribute('aria-label', text.placeholder);
+    var push = el('button', 'send');
+    push.type = 'submit';
+    push.setAttribute('aria-label', text.send);
+    push.appendChild(arrowIcon());
+    composer.appendChild(input);
+    composer.appendChild(push);
+    chat.appendChild(tools);
+    chat.appendChild(list);
+    chat.appendChild(hero);
+    chat.appendChild(composer);
+    root.appendChild(chat);
     host.appendChild(root);
 
+    function setEmpty(empty) { root.setAttribute('data-empty', empty ? 'true' : 'false'); }
+
+    function openUrl(url) { if (ctx.open) ctx.open(url); }
+
     function append(cls, content) {
-      var m = el('div', 'm ' + cls, content);
+      setEmpty(false);
+      var m = el('div', 'msg ' + cls);
+      if (cls === 'assistant') renderRich(m, content, openUrl, text.openInCodease);
+      else m.textContent = content;
       list.appendChild(m);
       list.scrollTop = list.scrollHeight;
       return m;
@@ -122,16 +217,19 @@
 
     /** Shows the assistant's pending CodEase change with Approve / Decline; the answer goes to POST /api/confirm. */
     function askConfirm(data) {
+      setEmpty(false);
       var box = el('div', 'confirm');
       box.appendChild(el('b', '', text.confirmTitle));
       box.appendChild(el('div', '', text.confirmTool.replace('{tool}', data.tool)));
       box.appendChild(el('pre', '', data.details || ''));
-      var yes = el('button', 'yes', text.approve);
-      var no = el('button', '', text.reject);
+      var row = el('div', 'row');
+      var yes = el('button', 'btn primary', text.approve);
+      var no = el('button', 'btn', text.reject);
       yes.type = 'button';
       no.type = 'button';
-      box.appendChild(yes);
-      box.appendChild(no);
+      row.appendChild(yes);
+      row.appendChild(no);
+      box.appendChild(row);
       list.appendChild(box);
       list.scrollTop = list.scrollHeight;
 
@@ -168,11 +266,12 @@
       } else if (event === 'confirm') {
         askConfirm(data);
       } else if (event === 'chunk') {
-        if (!state.bubble) state.bubble = append('assistant', '');
-        state.bubble.textContent += data.text;
+        state.raw += data.text;
+        if (!state.bubble) state.bubble = append('assistant', state.raw);
+        else renderRich(state.bubble, state.raw, openUrl, text.openInCodease);
       } else if (event === 'done') {
-        if (!state.bubble) state.bubble = append('assistant', '');
-        state.bubble.textContent = data.text;
+        if (!state.bubble) state.bubble = append('assistant', data.text);
+        else renderRich(state.bubble, data.text, openUrl, text.openInCodease);
         sessionId = data.sessionId || sessionId;
         state.done = true;
       } else if (event === 'error') {
@@ -216,10 +315,11 @@
       if (!message || busy) return;
 
       input.value = '';
-      append('me', message);
+      input.style.height = '';
+      append('user', message);
       setBusy(true);
       abortController = new AbortController();
-      var state = { line: null, bubble: null, done: false };
+      var state = { line: null, bubble: null, raw: '', done: false };
 
       Promise.resolve(ctx.getToken()).then(function (token) {
         if (!token) throw new Error(text.noToken);
@@ -246,7 +346,11 @@
       });
     }
 
-    push.addEventListener('click', send);
+    composer.addEventListener('submit', function (e) { e.preventDefault(); send(); });
+    input.addEventListener('input', function () {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+    });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
@@ -254,10 +358,9 @@
       if (abortController) abortController.abort();
       sessionId = null;
       list.textContent = '';
+      setEmpty(true);
       setBusy(false);
     });
-
-    append('assistant', text.greeting);
   }
 
   function unmount() {
