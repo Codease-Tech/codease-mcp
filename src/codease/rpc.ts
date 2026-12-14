@@ -1,29 +1,29 @@
-import { CodeaseError } from '../hatalar.ts';
+import { CodeaseError } from '../errors.ts';
 import { CULTURE_COOKIE, cultureOf } from './culture.ts';
 
 /**
- * JSON-RPC taşıyıcısı (Src/CodEase.Framework/Web/Rpc/JsonRpcHandler.cs):
- *  - URL: <kök>rpc/<Servis>/<metot>; servis adı büyük/küçük harfe duyarsız, METOT ADI DUYARLI (camelCase).
- *  - Gövde: tek JSON nesnesi, anahtarlar C# parametre adları (camelCase).
- *  - Kimlik: `Authentication: Bearer <token>` başlığı (SessionHandler.TryAuthenticateRequest; "Authorization" DEĞİL).
- *  - Kültür: `cultPref` çerezi (bkz. culture.ts); gönderilmezse sunucu varsayılan kültürle (İngilizce) yanıt verir.
- *  - Yanıt: {"d": …}; hata: 500 + {"message","error"}; kimliksiz: 401.
+ * JSON-RPC transport (Src/CodEase.Framework/Web/Rpc/JsonRpcHandler.cs):
+ *  - URL: <root>rpc/<Service>/<method>; the service name is case-insensitive, the METHOD NAME IS CASE-SENSITIVE (camelCase).
+ *  - Body: a single JSON object whose keys are the C# parameter names (camelCase).
+ *  - Identity: the `Authentication: Bearer <token>` header (SessionHandler.TryAuthenticateRequest; NOT "Authorization").
+ *  - Culture: the `cultPref` cookie (see culture.ts); without it the server answers in its default culture (English).
+ *  - Response: {"d": …}; error: 500 + {"message","error"}; unauthenticated: 401.
  */
 export interface RpcTransport {
   call<T>(service: string, method: string, params?: Record<string, unknown>): Promise<T>;
-  /** Yanıtların yerelleştirildiği kültür (kullanıcının CodEase tercihi); bilinmiyorsa null. */
+  /** The culture responses are localised in (the user's CodEase preference); null when unknown. */
   readonly culture?: string | null;
 }
 
 export interface RpcClientOptions {
   baseUrl: string;
   token: string;
-  /** Kullanıcının CodEase kültürü (cultPref); her istekte çerez olarak gönderilir. */
+  /** The user's CodEase culture (cultPref); sent as a cookie on every request. */
   culture?: string | null;
   fetchImpl?: typeof fetch;
-  /** Tek isteğin en uzun süresi (ms). Varsayılan 60 sn; aşılırsa istek kesilir, yeniden denenmez. */
+  /** Maximum duration of one request (ms). Default 60 s; when exceeded the request is aborted and not retried. */
   timeoutMs?: number;
-  /** 401 alınınca yeni token üretir (ör. yeniden giriş). */
+  /** Produces a new token after a 401 (e.g. by logging in again). */
   onUnauthorized?: () => Promise<string | { token: string; culture?: string | null } | null>;
 }
 
@@ -52,7 +52,7 @@ export class RpcClient implements RpcTransport {
 
   private async send<T>(service: string, method: string, params: Record<string, unknown>, retry: boolean): Promise<T> {
     const url = `${this.options.baseUrl}rpc/${service}/${method}`;
-    const sure = this.options.timeoutMs ?? 60_000;
+    const timeout = this.options.timeoutMs ?? 60_000;
     let res: Response;
     let text: string;
 
@@ -66,17 +66,17 @@ export class RpcClient implements RpcTransport {
           ...(this.cult ? { cookie: `${CULTURE_COOKIE}=${this.cult}` } : {}),
         },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(sure),
+        signal: AbortSignal.timeout(timeout),
       });
       text = await res.text();
     } catch (e) {
-      const ad = (e as Error)?.name;
+      const name = (e as Error)?.name;
 
-      if (ad === 'TimeoutError' || ad === 'AbortError') {
-        throw new CodeaseError(`${service}.${method}: sunucu ${Math.round(sure / 1000)} sn içinde yanıt vermedi; istek kesildi.`, 504);
+      if (name === 'TimeoutError' || name === 'AbortError') {
+        throw new CodeaseError(`${service}.${method}: the server did not answer within ${Math.round(timeout / 1000)} s; the request was aborted.`, 504);
       }
 
-      throw new CodeaseError(`${service}.${method}: sunucuya ulaşılamadı (${(e as Error)?.message ?? e}).`, 502);
+      throw new CodeaseError(`${service}.${method}: could not reach the server (${(e as Error)?.message ?? e}).`, 502);
     }
 
     if (res.status === 401 && retry && this.options.onUnauthorized) {
@@ -102,7 +102,7 @@ export class RpcClient implements RpcTransport {
     try {
       return (JSON.parse(text) as { d: T }).d;
     } catch {
-      throw new CodeaseError(`${service}.${method}: sunucu yanıtı beklenen biçimde değil (JSON yerine başka içerik döndü; adres ya da oturum hatalı olabilir).`, 502);
+      throw new CodeaseError(`${service}.${method}: the server response is not in the expected format (something other than JSON was returned; the address or session may be wrong).`, 502);
     }
   }
 }

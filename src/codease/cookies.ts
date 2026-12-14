@@ -1,4 +1,4 @@
-/** Giriş zinciri için küçük çerez kavanozu. Tek site (CodEase kökü) için yeterlidir. */
+/** A small cookie jar for the login chain. Enough for a single site (the CodEase root). */
 export class CookieJar {
   private readonly values = new Map<string, string>();
 
@@ -16,7 +16,7 @@ export class CookieJar {
       const value = pair.slice(eq + 1).trim();
       const expires = /expires=([^;]+)/i.exec(line)?.[1];
 
-      // Silinen çerez (geçmiş tarih) kavanozdan çıkarılır.
+      // A deleted cookie (date in the past) is removed from the jar.
       if ((expires && Date.parse(expires) < Date.now()) || /max-age=0\b/i.test(line)) {
         this.values.delete(name);
         continue;

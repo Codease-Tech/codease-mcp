@@ -1,214 +1,214 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tokenYaz } from '../src/ayar.ts';
-import { Platform, platformAc } from '../src/codease/platform.ts';
-import { CodeaseError } from '../src/hatalar.ts';
-import { ORNEK_ORTAMLAR, fakeFetch, geciciKok, json, sahteRpc } from './destek.ts';
+import { writeToken } from '../src/config.ts';
+import { Platform, openPlatform } from '../src/codease/platform.ts';
+import { CodeaseError } from '../src/errors.ts';
+import { EXAMPLE_ENVIRONMENTS, fakeFetch, tempRoot, json, fakeRpc } from './support.ts';
 
-const AGAC = {
+const TREE = {
   allowManage: false,
   folders: [
-    { id: '1', name: 'İK', type: 0, hasFolders: true, folders: [{ id: '2', name: 'İzin', type: 0, hasFolders: false, folders: [] }] },
-    { id: '3', name: 'BT', type: 0, hasFolders: false, folders: null },
+    { id: '1', name: 'HR', type: 0, hasFolders: true, folders: [{ id: '2', name: 'Leave', type: 0, hasFolders: false, folders: [] }] },
+    { id: '3', name: 'IT', type: 0, hasFolders: false, folders: null },
   ],
 };
 
-const SURECLER: Record<string, unknown> = {
-  '1': [{ id: 'p1', name: 'Bordro' }],
-  '2': [{ id: 'p2', name: 'İzin Talebi' }],
+const PROCESSES: Record<string, unknown> = {
+  '1': [{ id: 'p1', name: 'Payroll' }],
+  '2': [{ id: 'p2', name: 'Leave Request' }],
   '3': [],
 };
 
-function kur(ek: Record<string, unknown> = {}) {
-  let simdi = 1_000_000;
-  const sahte = sahteRpc({
-    'Folders/getFolderTree': AGAC,
-    'Folders/listProcesses': (p: Record<string, unknown>) => SURECLER[p.folderId as string],
-    ...ek,
+function setup(extra: Record<string, unknown> = {}) {
+  let now = 1_000_000;
+  const fake = fakeRpc({
+    'Folders/getFolderTree': TREE,
+    'Folders/listProcesses': (p: Record<string, unknown>) => PROCESSES[p.folderId as string],
+    ...extra,
   });
-  const p = new Platform(sahte.rpc, 'metropol', () => simdi);
+  const p = new Platform(fake.rpc, 'metropol', () => now);
 
-  return { p, kayit: sahte.kayit, ilerlet: (ms: number) => (simdi += ms) };
+  return { p, record: fake.record, advanceClock: (ms: number) => (now += ms) };
 }
 
-test('klasör ağacı düzleşir ve yol üretir', async () => {
-  const { p } = kur();
+test('the folder tree is flattened and paths are built', async () => {
+  const { p } = setup();
 
-  assert.deepEqual((await p.klasorler()).map((k) => k.yol), ['İK', 'İK / İzin', 'BT']);
+  assert.deepEqual((await p.folders()).map((k) => k.path), ['HR', 'HR / Leave', 'IT']);
 });
 
-test('klasör verilmezse tüm klasörlerin süreçleri gelir', async () => {
-  const { p, kayit } = kur();
-  const hepsi = await p.surecler();
+test('without a folder, processes of all folders are returned', async () => {
+  const { p, record } = setup();
+  const all = await p.processes();
 
-  assert.deepEqual(hepsi.map((s) => [s.ad, s.klasorYolu]), [['Bordro', 'İK'], ['İzin Talebi', 'İK / İzin']]);
-  assert.equal(kayit.filter((k) => k[1] === 'listProcesses').length, 3);
+  assert.deepEqual(all.map((s) => [s.name, s.folderPath]), [['Payroll', 'HR'], ['Leave Request', 'HR / Leave']]);
+  assert.equal(record.filter((k) => k[1] === 'listProcesses').length, 3);
 });
 
-test('klasör verilirse yalnız o klasör sorulur', async () => {
-  const { p, kayit } = kur();
+test('with a folder, only that folder is queried', async () => {
+  const { p, record } = setup();
 
-  assert.deepEqual((await p.surecler('2')).map((s) => s.id), ['p2']);
-  assert.equal(kayit.filter((k) => k[1] === 'listProcesses').length, 1);
+  assert.deepEqual((await p.processes('2')).map((s) => s.id), ['p2']);
+  assert.equal(record.filter((k) => k[1] === 'listProcesses').length, 1);
 });
 
-const surec = (versions: unknown[]) => ({ id: 'p2', name: 'İzin Talebi', folderId: '2', versions });
-const surum = (ek: Record<string, unknown>) => ({ id: 'v', processId: 'p2', state: 1, number: '1.0.0', description: null, editAllowed: true, lastUpdateDate: null, lastUpdatedBy: null, ...ek });
+const rawProcess = (versions: unknown[]) => ({ id: 'p2', name: 'Leave Request', folderId: '2', versions });
+const version = (extra: Record<string, unknown>) => ({ id: 'v', processId: 'p2', state: 1, number: '1.0.0', description: null, editAllowed: true, lastUpdateDate: null, lastUpdatedBy: null, ...extra });
 
-test('sürüm durumu sayı ya da ad olarak gelse de adlandırılır', async () => {
-  const { p } = kur({ 'Processes/get': surec([0, 1, 2, 9, 'TestMode', 7].map((state) => surum({ state }))) });
-  const sonuc = await p.surumler('p2');
+test('the version state is named whether it arrives as a number or a name', async () => {
+  const { p } = setup({ 'Processes/get': rawProcess([0, 1, 2, 9, 'TestMode', 7].map((state) => version({ state }))) });
+  const result = await p.versions('p2');
 
-  assert.deepEqual(sonuc.surumler.map((s) => s.durum), ['Active', 'TestMode', 'Editing', 'Archived', 'TestMode', 'Bilinmiyor']);
-  assert.equal(sonuc.surec.ad, 'İzin Talebi');
-  assert.equal(sonuc.surec.klasorYolu, 'İK / İzin');
+  assert.deepEqual(result.versions.map((s) => s.state), ['Active', 'TestMode', 'Editing', 'Archived', 'TestMode', 'Bilinmiyor']);
+  assert.equal(result.process.name, 'Leave Request');
+  assert.equal(result.process.folderPath, 'HR / Leave');
 });
 
-test('sürüm numarası nesne gelirse "1.2.3" olur', async () => {
-  const { p } = kur({ 'Processes/get': surec([surum({ number: { major: 1, minor: 2, revision: 3 } }), surum({ number: '4.0.0' })]) });
+test('a version number object becomes "1.2.3"', async () => {
+  const { p } = setup({ 'Processes/get': rawProcess([version({ number: { major: 1, minor: 2, revision: 3 } }), version({ number: '4.0.0' })]) });
 
-  assert.deepEqual((await p.surumler('p2')).surumler.map((s) => s.no), ['1.2.3', '4.0.0']);
+  assert.deepEqual((await p.versions('p2')).versions.map((s) => s.number), ['1.2.3', '4.0.0']);
 });
 
-test('son değiştiren kimlik nesnesi ya da metin olabilir', async () => {
-  const { p } = kur({
-    'Processes/get': surec([surum({ lastUpdatedBy: { id: 'u', caption: 'Ayşe Y.' } }), surum({ lastUpdatedBy: { id: 'u', name: 'ayse' } }), surum({ lastUpdatedBy: 'guid-1' })]),
+test('the last modifier may be an identity object or text', async () => {
+  const { p } = setup({
+    'Processes/get': rawProcess([version({ lastUpdatedBy: { id: 'u', caption: 'Jane D.' } }), version({ lastUpdatedBy: { id: 'u', name: 'jane' } }), version({ lastUpdatedBy: 'guid-1' })]),
   });
 
-  assert.deepEqual((await p.surumler('p2')).surumler.map((s) => s.sonDegistiren), ['Ayşe Y.', 'ayse', 'guid-1']);
+  assert.deepEqual((await p.versions('p2')).versions.map((s) => s.lastModifiedBy), ['Jane D.', 'jane', 'guid-1']);
 });
 
-test('süreç bulunamazsa anlaşılır hata', async () => {
-  const { p } = kur({ 'Processes/get': null });
+test('a clear error when the process is not found', async () => {
+  const { p } = setup({ 'Processes/get': null });
 
-  await assert.rejects(p.surumler('yok'), /bulunamadı/);
+  await assert.rejects(p.versions('missing'), /not found/);
 });
 
-test("xmlOku editGraph'ı readOnly:true ve format:true ile çağırır", async () => {
-  const { p, kayit } = kur({ 'ProcessVersions/editGraph': { graph: '<ProcessDefinition/>' } });
+test('readXml calls editGraph with readOnly:true and format:true', async () => {
+  const { p, record } = setup({ 'ProcessVersions/editGraph': { graph: '<ProcessDefinition/>' } });
 
-  assert.equal(await p.xmlOku('v'), '<ProcessDefinition/>');
-  assert.deepEqual(kayit[0], ['ProcessVersions', 'editGraph', { versionId: 'v', format: true, readOnly: true }]);
+  assert.equal(await p.readXml('v'), '<ProcessDefinition/>');
+  assert.deepEqual(record[0], ['ProcessVersions', 'editGraph', { versionId: 'v', format: true, readOnly: true }]);
 });
 
-test('xmlOku yanıtta graph ya da Graph anahtarını kabul eder', async () => {
-  const { p } = kur({ 'ProcessVersions/editGraph': { Graph: '<ProcessDefinition/>' } });
+test('readXml accepts a graph or Graph key in the response', async () => {
+  const { p } = setup({ 'ProcessVersions/editGraph': { Graph: '<ProcessDefinition/>' } });
 
-  assert.equal(await p.xmlOku('v'), '<ProcessDefinition/>');
+  assert.equal(await p.readXml('v'), '<ProcessDefinition/>');
 });
 
-test('xmlOku boş graph gelirse hata verir', async () => {
-  for (const yanit of [{ graph: '' }, { graph: null }, {}, null]) {
-    const { p } = kur({ 'ProcessVersions/editGraph': yanit });
+test('readXml fails on an empty graph', async () => {
+  for (const response of [{ graph: '' }, { graph: null }, {}, null]) {
+    const { p } = setup({ 'ProcessVersions/editGraph': response });
 
-    await assert.rejects(p.xmlOku('v'), /boş/);
+    await assert.rejects(p.readXml('v'), /empty content/);
   }
 });
 
-test('liste sonuçları 30 sn önbelleklenir, xmlOku önbelleklenmez', async () => {
-  const { p, kayit, ilerlet } = kur({ 'ProcessVersions/editGraph': { graph: '<ProcessDefinition/>' } });
+test('list results are cached for 30 s, readXml is not cached', async () => {
+  const { p, record, advanceClock } = setup({ 'ProcessVersions/editGraph': { graph: '<ProcessDefinition/>' } });
 
-  await p.klasorler();
-  await p.klasorler();
-  assert.equal(kayit.filter((k) => k[1] === 'getFolderTree').length, 1);
+  await p.folders();
+  await p.folders();
+  assert.equal(record.filter((k) => k[1] === 'getFolderTree').length, 1);
 
-  ilerlet(31_000);
-  await p.klasorler();
-  assert.equal(kayit.filter((k) => k[1] === 'getFolderTree').length, 2);
+  advanceClock(31_000);
+  await p.folders();
+  assert.equal(record.filter((k) => k[1] === 'getFolderTree').length, 2);
 
-  await p.xmlOku('v');
-  await p.xmlOku('v');
-  assert.equal(kayit.filter((k) => k[1] === 'editGraph').length, 2);
+  await p.readXml('v');
+  await p.readXml('v');
+  assert.equal(record.filter((k) => k[1] === 'editGraph').length, 2);
 });
 
-test('401, giriş komutunu söyleyen hataya çevrilir', async () => {
-  const { p } = kur({ 'Folders/getFolderTree': new CodeaseError('Folders.getFolderTree: err', 401) });
+test('a 401 becomes an error that names the login command', async () => {
+  const { p } = setup({ 'Folders/getFolderTree': new CodeaseError('Folders.getFolderTree: err', 401) });
 
-  await assert.rejects(p.klasorler(), /npm run giris -- metropol/);
+  await assert.rejects(p.folders(), /npm run login -- metropol/);
 });
 
-test('hatalı yanıt önbelleğe alınmaz', async () => {
+test('a failed response is not cached', async () => {
   let n = 0;
-  const { p } = kur({ 'Folders/getFolderTree': () => (++n === 1 ? new CodeaseError('x', 500) : AGAC) });
+  const { p } = setup({ 'Folders/getFolderTree': () => (++n === 1 ? new CodeaseError('x', 500) : TREE) });
 
-  await assert.rejects(p.klasorler());
-  assert.equal((await p.klasorler()).length, 3);
+  await assert.rejects(p.folders());
+  assert.equal((await p.folders()).length, 3);
 });
 
-test('yetki hatası, okumanın da yazma yetkisi istediğini açıklar', async () => {
-  const { p } = kur({ 'ProcessVersions/editGraph': new CodeaseError('ProcessVersions.editGraph: Access denied', 500, 'Security') });
+test('a permission error explains that reading also requires write permission', async () => {
+  const { p } = setup({ 'ProcessVersions/editGraph': new CodeaseError('ProcessVersions.editGraph: Access denied', 500, 'Security') });
 
-  await assert.rejects(p.xmlOku('v'), (e: Error) => /Access denied/.test(e.message) && /yazma yetkiniz olmalı/.test(e.message));
+  await assert.rejects(p.readXml('v'), (e: Error) => /Access denied/.test(e.message) && /requires write permission/.test(e.message));
 });
 
-test('token yoksa platformAc giriş komutunu söyler', () => {
-  geciciKok(ORNEK_ORTAMLAR);
-  assert.throws(() => platformAc('metropol'), /npm run giris -- metropol/);
+test('without a token openPlatform names the login command', () => {
+  tempRoot(EXAMPLE_ENVIRONMENTS);
+  assert.throws(() => openPlatform('metropol'), /npm run login -- metropol/);
 });
 
-test('platformAc: token başlıkta gider, sunucu hatası yeniden denenmez, yazma çağrısı ağa çıkmaz', async () => {
-  geciciKok(ORNEK_ORTAMLAR);
-  tokenYaz('metropol', 'TOK');
-  const { fetchImpl, calls } = fakeFetch([[/rpc\/Folders\/getFolderTree$/, () => json({ message: 'patladı' }, 500)]]);
-  const p = platformAc('metropol', fetchImpl);
+test('openPlatform: the token goes in the header, a server error is not retried, a write call never reaches the network', async () => {
+  tempRoot(EXAMPLE_ENVIRONMENTS);
+  writeToken('metropol', 'TOK');
+  const { fetchImpl, calls } = fakeFetch([[/rpc\/Folders\/getFolderTree$/, () => json({ message: 'boom' }, 500)]]);
+  const p = openPlatform('metropol', fetchImpl);
 
-  await assert.rejects(p.klasorler(), /patladı/);
+  await assert.rejects(p.folders(), /boom/);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://ornek.codease.io/rpc/Folders/getFolderTree');
   assert.equal(calls[0].headers.authentication, 'Bearer TOK');
 });
 
-test('platformAc: 401 tek çağrıda giriş komutuna çevrilir', async () => {
-  geciciKok(ORNEK_ORTAMLAR);
-  tokenYaz('metropol', 'ESKI');
+test('openPlatform: a 401 becomes the login command in a single call', async () => {
+  tempRoot(EXAMPLE_ENVIRONMENTS);
+  writeToken('metropol', 'ESKI');
   const { fetchImpl, calls } = fakeFetch([[/rpc\//, () => json({ Message: 'err' }, 401)]]);
 
-  await assert.rejects(platformAc('metropol', fetchImpl).klasorler(), /npm run giris -- metropol/);
+  await assert.rejects(openPlatform('metropol', fetchImpl).folders(), /npm run login -- metropol/);
   assert.equal(calls.length, 1);
 });
 
-test('surumBul sürüm Id\'sinden süreci ve sürümü bulur', async () => {
-  const { p, kayit } = kur({
+test('findVersion finds the process and version from a version Id', async () => {
+  const { p, record } = setup({
     'ProcessVersions/get': { id: 'v2', processId: 'p2', state: 0, number: '2.0.0' },
-    'Processes/get': surec([surum({ id: 'v1' }), surum({ id: 'V2', state: 0, number: '2.0.0' })]),
+    'Processes/get': rawProcess([version({ id: 'v1' }), version({ id: 'V2', state: 0, number: '2.0.0' })]),
   });
-  const bulunan = await p.surumBul('v2');
+  const found = await p.findVersion('v2');
 
-  assert.equal(bulunan.surec.ad, 'İzin Talebi');
-  assert.equal(bulunan.surum.no, '2.0.0');
-  assert.equal(bulunan.surum.durum, 'Active');
-  assert.deepEqual(kayit[0], ['ProcessVersions', 'get', { id: 'v2' }]);
+  assert.equal(found.process.name, 'Leave Request');
+  assert.equal(found.version.number, '2.0.0');
+  assert.equal(found.version.state, 'Active');
+  assert.deepEqual(record[0], ['ProcessVersions', 'get', { id: 'v2' }]);
 });
 
-test('surumBul: sürüm yoksa anlaşılır hata', async () => {
-  const { p } = kur({ 'ProcessVersions/get': null });
+test('findVersion: a clear error when the version does not exist', async () => {
+  const { p } = setup({ 'ProcessVersions/get': null });
 
-  await assert.rejects(p.surumBul('yok'), /Sürüm bulunamadı/);
+  await assert.rejects(p.findVersion('missing'), /Version not found/);
 });
 
-// --- inceleme bulguları ---
+// --- review findings ---
 
-test('aynı anda gelen aynı liste istekleri tek çağrıya iner', async () => {
-  const { p, kayit } = kur();
+test('identical concurrent list requests collapse into one call', async () => {
+  const { p, record } = setup();
 
-  await Promise.all([p.klasorler(), p.klasorler(), p.klasorler()]);
-  assert.equal(kayit.filter((k) => k[1] === 'getFolderTree').length, 1);
+  await Promise.all([p.folders(), p.folders(), p.folders()]);
+  assert.equal(record.filter((k) => k[1] === 'getFolderTree').length, 1);
 
-  await Promise.all([p.surecler(), p.surecler()]);
-  assert.equal(kayit.filter((k) => k[1] === 'listProcesses').length, 3);
+  await Promise.all([p.processes(), p.processes()]);
+  assert.equal(record.filter((k) => k[1] === 'listProcesses').length, 3);
 });
 
-test('sürüm listesinde boş kayıt atlanır', async () => {
-  const { p } = kur({ 'Processes/get': surec([null, surum({ id: 'v9' })]) });
+test('an empty entry in the version list is skipped', async () => {
+  const { p } = setup({ 'Processes/get': rawProcess([null, version({ id: 'v9' })]) });
 
-  assert.deepEqual((await p.surumler('p2')).surumler.map((s) => s.id), ['v9']);
+  assert.deepEqual((await p.versions('p2')).versions.map((s) => s.id), ['v9']);
 });
 
-test('onbellegiTemizle sonraki okumayı sunucudan yaptırır', async () => {
-  const { p, kayit } = kur();
+test('clearCache makes the next read go to the server', async () => {
+  const { p, record } = setup();
 
-  await p.klasorler();
-  p.onbellegiTemizle();
-  await p.klasorler();
-  assert.equal(kayit.filter((k) => k[1] === 'getFolderTree').length, 2);
+  await p.folders();
+  p.clearCache();
+  await p.folders();
+  assert.equal(record.filter((k) => k[1] === 'getFolderTree').length, 2);
 });

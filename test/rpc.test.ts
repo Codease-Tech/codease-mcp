@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RpcClient } from '../src/codease/rpc.ts';
 import { cultureFromCookieHeader, cultureOf, languageOf } from '../src/codease/culture.ts';
-import { CodeaseError } from '../src/hatalar.ts';
-import { fakeFetch, json } from './destek.ts';
+import { CodeaseError } from '../src/errors.ts';
+import { fakeFetch, json } from './support.ts';
 
 const BASE = 'https://demo.example/';
 
-test('RPC çağrısı: kök altında /rpc/<Servis>/<camelCase metot>, Authentication: Bearer başlığı, {d} açılır', async () => {
+test('RPC call: /rpc/<Service>/<camelCase method> under the root, Authentication: Bearer header, {d} unwrapped', async () => {
   const { fetchImpl, calls } = fakeFetch([[/rpc\/Folders\/getFolderTree$/, () => json({ d: { folders: [] } })]]);
   const rpc = new RpcClient({ baseUrl: BASE, token: 'TOK', fetchImpl });
 
@@ -19,7 +19,7 @@ test('RPC çağrısı: kök altında /rpc/<Servis>/<camelCase metot>, Authentica
   assert.equal(calls[0].body, '{}');
 });
 
-test('parametreler adlarıyla gider; 500 hatası message/error alanlarıyla CodeaseError olur', async () => {
+test('parameters are sent by name; a 500 error becomes a CodeaseError with the message/error fields', async () => {
   const { fetchImpl, calls } = fakeFetch([
     [/rpc\/ProcessVersions\/editGraph$/, () => json({ message: 'Item is locked', error: 'ItemLocked' }, 500)],
   ]);
@@ -33,7 +33,7 @@ test('parametreler adlarıyla gider; 500 hatası message/error alanlarıyla Code
   assert.deepEqual(JSON.parse(calls[0].body ?? ''), { versionId: 'v1', format: true, readOnly: true });
 });
 
-test('onUnauthorized verilmezse 401 tek çağrıda CodeaseError olur', async () => {
+test('without onUnauthorized a 401 becomes a CodeaseError in a single call', async () => {
   const { fetchImpl, calls } = fakeFetch([[/rpc\/Folders\/getFolderTree$/, () => json({ Message: 'err' }, 401)]]);
   const rpc = new RpcClient({ baseUrl: BASE, token: 'OLD', fetchImpl });
 
@@ -41,7 +41,7 @@ test('onUnauthorized verilmezse 401 tek çağrıda CodeaseError olur', async () 
   assert.equal(calls.length, 1);
 });
 
-test('kültür: bilinen cultPref çerez olarak gider; geçersizse gönderilmez', async () => {
+test('culture: a known cultPref is sent as a cookie; an invalid one is not sent', async () => {
   const { fetchImpl, calls } = fakeFetch([[/rpc\/Domain\/ping/, () => json({ d: 'pong' })]]);
 
   await new RpcClient({ baseUrl: BASE, token: 'TOK', culture: 'tr-TR', fetchImpl }).call('Domain', 'ping');
@@ -53,7 +53,7 @@ test('kültür: bilinen cultPref çerez olarak gider; geçersizse gönderilmez',
   assert.equal(calls[2].headers.cookie, undefined);
 });
 
-test('kültür: çerez metninden ve geçerlilik denetimi', () => {
+test('culture: from a cookie string, and validity check', () => {
   assert.equal(cultureFromCookieHeader('.ASPXAUTH=abc; cultPref=en-US'), 'en-US');
   assert.equal(cultureFromCookieHeader('.ASPXAUTH=abc'), null);
   assert.equal(cultureOf('tr'), 'tr');
@@ -61,21 +61,21 @@ test('kültür: çerez metninden ve geçerlilik denetimi', () => {
   assert.equal(languageOf('tr-TR'), 'tr');
 });
 
-// --- inceleme bulguları ---
+// --- review findings ---
 
-test('sunucu süresinde yanıt vermezse istek kesilir ve anlaşılır hata döner', async () => {
-  const asili = ((_url: string, init?: RequestInit) =>
-    new Promise<Response>((_coz, reddet) => {
-      init?.signal?.addEventListener('abort', () => reddet(init.signal?.reason ?? new Error('aborted')));
+test('if the server does not answer in time the request is aborted with a clear error', async () => {
+  const pending = ((_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('aborted')));
     })) as unknown as typeof fetch;
-  const rpc = new RpcClient({ baseUrl: BASE, token: 'TOK', fetchImpl: asili, timeoutMs: 20 });
+  const rpc = new RpcClient({ baseUrl: BASE, token: 'TOK', fetchImpl: pending, timeoutMs: 20 });
 
-  await assert.rejects(rpc.call('Folders', 'getFolderTree'), (e: CodeaseError) => e instanceof CodeaseError && /yanıt vermedi/.test(e.message));
+  await assert.rejects(rpc.call('Folders', 'getFolderTree'), (e: CodeaseError) => e instanceof CodeaseError && /did not answer/.test(e.message));
 });
 
-test('JSON olmayan 200 yanıtı (ör. giriş sayfası) anlaşılır hataya çevrilir', async () => {
+test('a non-JSON 200 response (e.g. a login page) becomes a clear error', async () => {
   const { fetchImpl } = fakeFetch([[/rpc\//, () => new Response('<html>login</html>', { status: 200 })]]);
   const rpc = new RpcClient({ baseUrl: BASE, token: 'TOK', fetchImpl });
 
-  await assert.rejects(rpc.call('Folders', 'getFolderTree'), (e: CodeaseError) => e instanceof CodeaseError && /beklenen biçimde değil/.test(e.message));
+  await assert.rejects(rpc.call('Folders', 'getFolderTree'), (e: CodeaseError) => e instanceof CodeaseError && /not in the expected format/.test(e.message));
 });

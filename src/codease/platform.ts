@@ -1,230 +1,230 @@
-import { ortamBul, tokenOku } from '../ayar.ts';
-import { AppError, CodeaseError } from '../hatalar.ts';
+import { findEnvironment, readToken } from '../config.ts';
+import { AppError, CodeaseError } from '../errors.ts';
 import { RpcClient, type RpcTransport } from './rpc.ts';
-import { SaltOkunurRpc } from './salt-okunur.ts';
+import { ReadOnlyRpc } from './read-only.ts';
 
-export type Durum = 'Active' | 'TestMode' | 'Editing' | 'Archived' | 'Bilinmiyor';
+export type VersionState = 'Active' | 'TestMode' | 'Editing' | 'Archived' | 'Bilinmiyor';
 
-export interface Klasor {
+export interface Folder {
   id: string;
-  ad: string;
-  /** "Üst / Alt" */
-  yol: string;
+  name: string;
+  /** "Parent / Child" */
+  path: string;
 }
 
-export interface Surec {
+export interface Process {
   id: string;
-  ad: string;
-  klasorId: string;
-  klasorYolu: string;
+  name: string;
+  folderId: string;
+  folderPath: string;
 }
 
-export interface Surum {
+export interface Version {
   id: string;
-  surecId: string;
-  no: string;
-  durum: Durum;
-  aciklama: string;
-  duzenlenebilir: boolean;
-  sonDegisiklik: string | null;
-  sonDegistiren: string | null;
+  processId: string;
+  number: string;
+  state: VersionState;
+  description: string;
+  editable: boolean;
+  lastModified: string | null;
+  lastModifiedBy: string | null;
 }
 
 /** ProcessVersionState (Src/CodEase.Workflow/Business/ProcessVersionState.cs). */
-const DURUMLAR: Record<string, Durum> = { '0': 'Active', '1': 'TestMode', '2': 'Editing', '9': 'Archived' };
-const DURUM_ADLARI: readonly Durum[] = ['Active', 'TestMode', 'Editing', 'Archived'];
+const STATES: Record<string, VersionState> = { '0': 'Active', '1': 'TestMode', '2': 'Editing', '9': 'Archived' };
+const STATE_NAMES: readonly VersionState[] = ['Active', 'TestMode', 'Editing', 'Archived'];
 
-const ONBELLEK_MS = 30_000;
+const CACHE_MS = 30_000;
 
-const girisKomutu = (ortam: string): string => `npm run giris -- ${ortam}`;
+const loginCommand = (environment: string): string => `npm run login -- ${environment}`;
 
-function durumOf(deger: unknown): Durum {
-  if (typeof deger === 'number') return DURUMLAR[String(deger)] ?? 'Bilinmiyor';
+function stateOf(value: unknown): VersionState {
+  if (typeof value === 'number') return STATES[String(value)] ?? 'Bilinmiyor';
 
-  if (typeof deger === 'string') {
-    return DURUMLAR[deger] ?? DURUM_ADLARI.find((d) => d.toLowerCase() === deger.toLowerCase()) ?? 'Bilinmiyor';
+  if (typeof value === 'string') {
+    return STATES[value] ?? STATE_NAMES.find((d) => d.toLowerCase() === value.toLowerCase()) ?? 'Bilinmiyor';
   }
 
   return 'Bilinmiyor';
 }
 
-function surumNo(deger: unknown): string {
-  if (deger && typeof deger === 'object') {
-    const n = deger as { major?: unknown; minor?: unknown; revision?: unknown };
+function versionNumber(value: unknown): string {
+  if (value && typeof value === 'object') {
+    const n = value as { major?: unknown; minor?: unknown; revision?: unknown };
 
     return [n.major ?? 0, n.minor ?? 0, n.revision ?? 0].join('.');
   }
 
-  return deger === null || deger === undefined ? '' : String(deger);
+  return value === null || value === undefined ? '' : String(value);
 }
 
-function kimlikAdi(deger: unknown): string | null {
-  if (deger === null || deger === undefined || deger === '') return null;
+function displayName(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
 
-  if (typeof deger === 'object') {
-    const k = deger as { caption?: unknown; name?: unknown; id?: unknown };
-    const ad = k.caption ?? k.name ?? k.id;
+  if (typeof value === 'object') {
+    const k = value as { caption?: unknown; name?: unknown; id?: unknown };
+    const name = k.caption ?? k.name ?? k.id;
 
-    return ad === null || ad === undefined ? null : String(ad);
+    return name === null || name === undefined ? null : String(name);
   }
 
-  return String(deger);
+  return String(value);
 }
 
-const metin = (deger: unknown): string => (deger === null || deger === undefined ? '' : String(deger));
+const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
 
-interface HamKlasor {
+interface RawFolder {
   id: unknown;
   name: unknown;
-  folders?: HamKlasor[] | null;
+  folders?: RawFolder[] | null;
 }
 
-/** Bir ortamdaki süreçleri okur. Yazan hiçbir çağrı içermez; alttaki taşıyıcı ayrıca reddeder. */
+/** Reads the processes of an environment. Contains no writing call; the transport below rejects them as well. */
 export class Platform {
-  private readonly onbellek = new Map<string, { zaman: number; soz: Promise<unknown> }>();
+  private readonly cache = new Map<string, { time: number; promise: Promise<unknown> }>();
 
   constructor(
     private readonly rpc: RpcTransport,
-    private readonly ortamAdi: string,
-    private readonly saat: () => number = Date.now,
+    private readonly environmentName: string,
+    private readonly clock: () => number = Date.now,
   ) {}
 
-  /** Yazma işlemlerinden önce ve sonra çağrılır: sonraki okumalar sunucudan gelir. */
-  onbellegiTemizle(): void {
-    this.onbellek.clear();
+  /** Called before and after write operations: subsequent reads come from the server. */
+  clearCache(): void {
+    this.cache.clear();
   }
 
-  /** Önbellek sözü (Promise) tutar: aynı anda gelen aynı istekler tek çağrıya iner; hata önbelleğe alınmaz. */
-  private cagir<T>(service: string, method: string, params: Record<string, unknown>, onbellekle: boolean): Promise<T> {
-    if (!onbellekle) return this.gonder<T>(service, method, params);
+  /** Caches the promise: identical concurrent requests collapse into one call; errors are not cached. */
+  private call<T>(service: string, method: string, params: Record<string, unknown>, useCache: boolean): Promise<T> {
+    if (!useCache) return this.push<T>(service, method, params);
 
-    const anahtar = `${service}/${method}:${JSON.stringify(params)}`;
-    const kayitli = this.onbellek.get(anahtar);
+    const key = `${service}/${method}:${JSON.stringify(params)}`;
+    const cached = this.cache.get(key);
 
-    if (kayitli && this.saat() - kayitli.zaman < ONBELLEK_MS) return kayitli.soz as Promise<T>;
+    if (cached && this.clock() - cached.time < CACHE_MS) return cached.promise as Promise<T>;
 
-    const soz = this.gonder<T>(service, method, params);
+    const promise = this.push<T>(service, method, params);
 
-    this.onbellek.set(anahtar, { zaman: this.saat(), soz });
-    soz.catch(() => {
-      if (this.onbellek.get(anahtar)?.soz === soz) this.onbellek.delete(anahtar);
+    this.cache.set(key, { time: this.clock(), promise });
+    promise.catch(() => {
+      if (this.cache.get(key)?.promise === promise) this.cache.delete(key);
     });
 
-    return soz;
+    return promise;
   }
 
-  private async gonder<T>(service: string, method: string, params: Record<string, unknown>): Promise<T> {
+  private async push<T>(service: string, method: string, params: Record<string, unknown>): Promise<T> {
     try {
       return await this.rpc.call<T>(service, method, params);
     } catch (e) {
       if (e instanceof CodeaseError && e.httpStatus === 401) {
-        throw new AppError(`"${this.ortamAdi}" oturumu geçersiz ya da süresi dolmuş. Terminalde şunu çalıştırın: ${girisKomutu(this.ortamAdi)}`, 401);
+        throw new AppError(`The "${this.environmentName}" session is invalid or has expired. Run this in a terminal: ${loginCommand(this.environmentName)}`, 401);
       }
 
       throw e;
     }
   }
 
-  async klasorler(): Promise<Klasor[]> {
-    const agac = await this.cagir<{ folders?: HamKlasor[] | null } | null>(
+  async folders(): Promise<Folder[]> {
+    const tree = await this.call<{ folders?: RawFolder[] | null } | null>(
       'Folders',
       'getFolderTree',
       { parentId: null, recursive: true, hideHomePage: true },
       true,
     );
-    const sonuc: Klasor[] = [];
+    const result: Folder[] = [];
 
-    const gez = (liste: HamKlasor[] | null | undefined, ust: string): void => {
-      for (const k of liste ?? []) {
-        const yol = ust ? `${ust} / ${metin(k.name)}` : metin(k.name);
+    const walk = (list: RawFolder[] | null | undefined, parent: string): void => {
+      for (const k of list ?? []) {
+        const path = parent ? `${parent} / ${text(k.name)}` : text(k.name);
 
-        sonuc.push({ id: metin(k.id), ad: metin(k.name), yol });
-        gez(k.folders, yol);
+        result.push({ id: text(k.id), name: text(k.name), path });
+        walk(k.folders, path);
       }
     };
 
-    gez(agac?.folders, '');
+    walk(tree?.folders, '');
 
-    return sonuc;
+    return result;
   }
 
-  async surecler(klasorId?: string): Promise<Surec[]> {
-    const klasorler = await this.klasorler();
-    const secilen = klasorId ? klasorler.filter((k) => k.id.toLowerCase() === klasorId.toLowerCase()) : klasorler;
+  async processes(folderId?: string): Promise<Process[]> {
+    const folders = await this.folders();
+    const selected = folderId ? folders.filter((k) => k.id.toLowerCase() === folderId.toLowerCase()) : folders;
 
-    if (klasorId && secilen.length === 0) throw new AppError(`Klasör bulunamadı: ${klasorId}`, 404);
+    if (folderId && selected.length === 0) throw new AppError(`Folder not found: ${folderId}`, 404);
 
-    const sonuc: Surec[] = [];
+    const result: Process[] = [];
 
-    for (const klasor of secilen) {
-      const liste = await this.cagir<Array<{ id: unknown; name: unknown }> | null>('Folders', 'listProcesses', { folderId: klasor.id }, true);
+    for (const folder of selected) {
+      const list = await this.call<Array<{ id: unknown; name: unknown }> | null>('Folders', 'listProcesses', { folderId: folder.id }, true);
 
-      for (const s of liste ?? []) sonuc.push({ id: metin(s.id), ad: metin(s.name), klasorId: klasor.id, klasorYolu: klasor.yol });
+      for (const s of list ?? []) result.push({ id: text(s.id), name: text(s.name), folderId: folder.id, folderPath: folder.path });
     }
 
-    return sonuc;
+    return result;
   }
 
-  async surumler(surecId: string): Promise<{ surec: Surec; surumler: Surum[] }> {
-    const ham = await this.cagir<{ id: unknown; name: unknown; folderId: unknown; versions?: Array<Record<string, unknown>> | null } | null>(
+  async versions(processId: string): Promise<{ process: Process; versions: Version[] }> {
+    const raw = await this.call<{ id: unknown; name: unknown; folderId: unknown; versions?: Array<Record<string, unknown>> | null } | null>(
       'Processes',
       'get',
-      { id: surecId },
+      { id: processId },
       true,
     );
 
-    if (!ham) throw new AppError(`Süreç bulunamadı: ${surecId}`, 404);
+    if (!raw) throw new AppError(`Process not found: ${processId}`, 404);
 
-    const klasorId = metin(ham.folderId);
-    const klasor = (await this.klasorler()).find((k) => k.id.toLowerCase() === klasorId.toLowerCase());
+    const folderId = text(raw.folderId);
+    const folder = (await this.folders()).find((k) => k.id.toLowerCase() === folderId.toLowerCase());
 
     return {
-      surec: { id: metin(ham.id), ad: metin(ham.name), klasorId, klasorYolu: klasor?.yol ?? '' },
-      surumler: (ham.versions ?? []).filter((v) => v !== null && typeof v === 'object').map((v) => ({
-        id: metin(v.id),
-        surecId: metin(v.processId) || metin(ham.id),
-        no: surumNo(v.number),
-        durum: durumOf(v.state),
-        aciklama: metin(v.description),
-        duzenlenebilir: v.editAllowed !== false,
-        sonDegisiklik: v.lastUpdateDate ? metin(v.lastUpdateDate) : null,
-        sonDegistiren: kimlikAdi(v.lastUpdatedBy),
+      process: { id: text(raw.id), name: text(raw.name), folderId, folderPath: folder?.path ?? '' },
+      versions: (raw.versions ?? []).filter((v) => v !== null && typeof v === 'object').map((v) => ({
+        id: text(v.id),
+        processId: text(v.processId) || text(raw.id),
+        number: versionNumber(v.number),
+        state: stateOf(v.state),
+        description: text(v.description),
+        editable: v.editAllowed !== false,
+        lastModified: v.lastUpdateDate ? text(v.lastUpdateDate) : null,
+        lastModifiedBy: displayName(v.lastUpdatedBy),
       })),
     };
   }
 
-  /** Sürüm Id'sinden sürecini ve sürüm bilgisini bulur (ProcessVersions.get → Processes.get). */
-  async surumBul(surumId: string): Promise<{ surec: Surec; surum: Surum }> {
-    const ham = await this.cagir<{ processId?: unknown } | null>('ProcessVersions', 'get', { id: surumId }, true);
+  /** Finds the process and version info from a version Id (ProcessVersions.get → Processes.get). */
+  async findVersion(versionId: string): Promise<{ process: Process; version: Version }> {
+    const raw = await this.call<{ processId?: unknown } | null>('ProcessVersions', 'get', { id: versionId }, true);
 
-    if (!ham || !ham.processId) throw new AppError(`Sürüm bulunamadı: ${surumId}`, 404);
+    if (!raw || !raw.processId) throw new AppError(`Version not found: ${versionId}`, 404);
 
-    const { surec, surumler } = await this.surumler(metin(ham.processId));
-    const surum = surumler.find((s) => s.id.toLowerCase() === surumId.toLowerCase());
+    const { process, versions } = await this.versions(text(raw.processId));
+    const version = versions.find((s) => s.id.toLowerCase() === versionId.toLowerCase());
 
-    if (!surum) throw new AppError(`Sürüm bulunamadı: ${surumId} ("${surec.ad}" sürecinin sürümleri arasında yok).`, 404);
+    if (!version) throw new AppError(`Version not found: ${versionId} (not among the versions of process "${process.name}").`, 404);
 
-    return { surec, surum };
+    return { process, version };
   }
 
   /**
-   * Sürümün kayıtlı XML'i. `readOnly: true` ile kilit alınmaz, sürümün durumu değişmez
-   * (ProcessVersionManager.EditGraph). Sunucu yine de yazma yetkisi ve EditAllowed ister.
+   * The saved XML of the version. With `readOnly: true` no lock is taken and the version state does not change
+   * (ProcessVersionManager.EditGraph). The server still requires write permission and EditAllowed.
    */
-  async xmlOku(surumId: string): Promise<string> {
-    let yanit: { graph?: unknown; Graph?: unknown } | null;
+  async readXml(versionId: string): Promise<string> {
+    let response: { graph?: unknown; Graph?: unknown } | null;
 
     try {
-      yanit = await this.cagir<{ graph?: unknown; Graph?: unknown } | null>(
+      response = await this.call<{ graph?: unknown; Graph?: unknown } | null>(
         'ProcessVersions',
         'editGraph',
-        { versionId: surumId, format: true, readOnly: true },
+        { versionId: versionId, format: true, readOnly: true },
         false,
       );
     } catch (e) {
       if (e instanceof CodeaseError) {
         throw new AppError(
-          `${e.message} — Not: süreci okumak için de bu süreçte yazma yetkiniz olmalı ve sürüm düzenlemeye açık olmalıdır.`,
+          `${e.message} — Note: reading a process also requires write permission on it, and the version must be open for editing.`,
           e.status,
         );
       }
@@ -232,22 +232,22 @@ export class Platform {
       throw e;
     }
 
-    const xml = yanit?.graph ?? yanit?.Graph;
+    const xml = response?.graph ?? response?.Graph;
 
-    if (typeof xml !== 'string' || !xml.trim()) throw new AppError(`Sunucu ${surumId} sürümü için boş içerik döndürdü.`, 502);
+    if (typeof xml !== 'string' || !xml.trim()) throw new AppError(`The server returned empty content for version ${versionId}.`, 502);
 
     return xml;
   }
 }
 
-/** Ortam adı → saklanan token'la, salt okunur kapıdan geçen Platform. Kendiliğinden giriş denemez. */
-export function platformAc(ortamAdi: string, fetchImpl?: typeof fetch): Platform {
-  const ortam = ortamBul(ortamAdi);
-  const token = tokenOku(ortam.ad);
+/** Environment name → a Platform using the stored token, behind the read-only gate. Never tries to log in by itself. */
+export function openPlatform(environmentName: string, fetchImpl?: typeof fetch): Platform {
+  const environment = findEnvironment(environmentName);
+  const token = readToken(environment.name);
 
-  if (!token) throw new AppError(`"${ortam.ad}" için giriş yapılmamış. Terminalde şunu çalıştırın: ${girisKomutu(ortam.ad)}`, 401);
+  if (!token) throw new AppError(`Not logged in to "${environment.name}". Run this in a terminal: ${loginCommand(environment.name)}`, 401);
 
-  const istemci = new RpcClient({ baseUrl: ortam.adres, token, ...(fetchImpl ? { fetchImpl } : {}) });
+  const client = new RpcClient({ baseUrl: environment.address, token, ...(fetchImpl ? { fetchImpl } : {}) });
 
-  return new Platform(new SaltOkunurRpc(istemci), ortam.ad);
+  return new Platform(new ReadOnlyRpc(client), environment.name);
 }

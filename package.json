@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "CodEase süreçlerini okuyan MCP sunucusu (Aşama 1: yalnızca okuma)",
+  "description": "MCP server and web assistant backend for reading and editing CodEase processes",
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "sunucu": "tsx src/sunucu.ts",
-    "giris": "tsx src/giris.ts"
+    "server": "tsx src/server.ts",
+    "login": "tsx src/login.ts",
+    "agent": "tsx src/agent/main.ts"
   },
   "engines": {
     "node": ">=22"

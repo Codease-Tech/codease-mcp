@@ -1,0 +1,122 @@
+import { runInContext, type Context } from '../context.ts';
+import type { ToolCollector } from '../tool-registry.ts';
+import { t, type Locale } from '../i18n/index.ts';
+import type { ToolCall, LlmClient, Message } from './llm/types.ts';
+
+/** SSE events of a turn: `status` (a tool is running), `chunk` (streamed model text), `done` (final text). */
+export type AgentEvent = { type: 'status'; text: string } | { type: 'chunk'; text: string } | { type: 'done'; text: string };
+
+export interface TurnInput {
+  llm: LlmClient;
+  system: string;
+  history: Message[];
+  text: string;
+  tools: ToolCollector;
+  context: Context;
+  stepLimit: number;
+  historyLimit: number;
+  /** Language of user-visible texts produced by the loop itself (status line, step-limit notice); default English. */
+  locale?: Locale;
+  signal?: AbortSignal;
+  event: (o: AgentEvent) => void;
+}
+
+const RESULT_LIMIT = 20_000;
+
+/** The model/tool loop after a user message; returns the new full history (the caller's `history` array is not touched; nothing is kept on abort). */
+export async function agentTurn(g: TurnInput): Promise<Message[]> {
+  const messages: Message[] = [...g.history, { role: 'user', text: g.text }];
+  const definitions = g.tools.definitions();
+
+  for (let step = 1; step <= g.stepLimit; step++) {
+    g.signal?.throwIfAborted();
+
+    const response = await g.llm.chat(
+      { system: g.system, messages: trimHistory(messages, g.historyLimit), tools: definitions },
+      { signal: g.signal, chunk: (text) => g.event({ type: 'chunk', text }) },
+    );
+
+    messages.push({ role: 'assistant', text: response.text, toolCalls: response.toolCalls });
+
+    if (response.toolCalls.length === 0) {
+      g.event({ type: 'done', text: response.text });
+
+      return messages;
+    }
+
+    let anyRan = false;
+
+    for (const [order, call] of response.toolCalls.entries()) {
+      if (g.signal?.aborted) {
+        if (anyRan) {
+          // Write tools may have run: keep the record so the model does not retry. Calls that did not run get a result (call/result pairs stay intact).
+          for (const remaining of response.toolCalls.slice(order)) messages.push({ role: 'tool', callId: remaining.id, text: 'The request was cancelled; the tool did not run.', error: true });
+        }
+
+        throwAbort(g.signal, anyRan ? messages : undefined);
+      }
+
+      g.event({ type: 'status', text: t(g.locale ?? 'en', 'chat.toolRunning', { tool: call.name }) });
+
+      const result = await runTool(g, call);
+
+      messages.push({ role: 'tool', callId: call.id, text: truncate(result.text), error: result.error });
+      anyRan = true;
+    }
+
+    if (g.signal?.aborted) throwAbort(g.signal, messages);
+  }
+
+  const limit = t(g.locale ?? 'en', 'chat.stepLimit', { limit: g.stepLimit });
+
+  messages.push({ role: 'assistant', text: limit, toolCalls: [] });
+  g.event({ type: 'done', text: limit });
+
+  return messages;
+}
+
+/** Throws the AbortError with the consistent history so far (tool results included) attached; the caller may keep it. */
+function throwAbort(signal: AbortSignal, partialHistory?: Message[]): never {
+  try {
+    signal.throwIfAborted();
+  } catch (e) {
+    if (partialHistory) (e as { partialHistory?: Message[] }).partialHistory = [...partialHistory];
+
+    throw e;
+  }
+
+  throw new DOMException('Aborted', 'AbortError');
+}
+
+async function runTool(g: TurnInput, call: ToolCall): Promise<{ text: string; error: boolean }> {
+  if (call.inputError) return { text: call.inputError, error: true };
+
+  try {
+    return await runInContext(g.context, () => g.tools.call(call.name, call.input));
+  } catch (e) {
+    return { text: `Unexpected error while running the tool: ${String((e as Error)?.message ?? e).split('\n')[0]}`, error: true };
+  }
+}
+
+const truncate = (text: string): string => (text.length > RESULT_LIMIT ? `${text.slice(0, RESULT_LIMIT)}\n… truncated (${text.length - RESULT_LIMIT} more characters)` : text);
+
+/**
+ * Keeps the last `limit` messages. If the cut falls on a `tool` result or inside an assistant call, it moves forward so that
+ * call/result pairs are never split and the history always starts with a `user` message. With no user message in the tail,
+ * it starts from the last user message.
+ */
+export function trimHistory(messages: Message[], limit: number): Message[] {
+  if (messages.length <= limit) return messages;
+
+  let start = messages.length - limit;
+
+  while (start < messages.length && messages[start].role !== 'user') start++;
+
+  if (start >= messages.length) {
+    start = messages.length - 1;
+
+    while (start > 0 && messages[start].role !== 'user') start--;
+  }
+
+  return messages.slice(Math.max(start, 0));
+}

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'">
+<title data-i18n="pageTitle">CodEase Process Assistant — Administration</title>
+<style>
+  body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#f5f7fa;color:#1c2430}
+  main{max-width:640px;margin:32px auto;padding:0 16px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  header label{margin:0;font-weight:400} header select{font:inherit;margin-left:6px}
+  h1{font-size:20px} section{background:#fff;border:1px solid #e3e8ef;border-radius:10px;padding:18px;margin-bottom:16px}
+  label{display:block;font-weight:600;margin:14px 0 4px} small{display:block;color:#6b7684;font-weight:400}
+  input,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #cfd6e0;border-radius:6px;box-sizing:border-box}
+  textarea{min-height:72px} button{font:inherit;padding:8px 16px;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer;margin-top:16px}
+  button.secondary{background:#fff;color:#1c2430;border:1px solid #cfd6e0;margin-left:8px}
+  .notice{margin-top:12px;padding:8px 12px;border-radius:6px} .notice.error{background:#fdecea;color:#8a1f17} .notice.ok{background:#e8f5e9;color:#1b5e20}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-i18n="heading">Process Assistant — Administration</h1>
+    <label id="language-box"><span data-i18n="language">Language</span><select id="language">
+      <option value="en">English</option><option value="tr">Türkçe</option><option value="de">Deutsch</option><option value="fi">Suomi</option>
+    </select></label>
+  </header>
+
+  <section id="login">
+    <p data-i18n="loginIntro">Log in as a CodEase administrator. Your account is used only for this check; the password is not stored.</p>
+    <label for="login-root"><span data-i18n="rootLabel">CodEase address</span> <small data-i18n="rootHint">One of the listed tenants, e.g. https://company.codease.io</small></label>
+    <input id="login-root" type="url" autocomplete="url">
+    <label for="login-email" data-i18n="emailLabel">Email / user name</label>
+    <input id="login-email" autocomplete="username">
+    <label for="login-password" data-i18n="passwordLabel">Password</label>
+    <input id="login-password" type="password" autocomplete="current-password">
+    <button id="login-submit" type="button" data-i18n="loginButton">Log in</button>
+    <div id="login-notice" class="notice" hidden></div>
+    <p><a href="#" id="login-to-operator" data-i18n="operatorLink">Server operator? Log in with the operator key</a></p>
+  </section>
+
+  <section id="operator-login" hidden>
+    <p data-i18n="operatorIntro">Log in with the operator key.</p>
+    <label for="operator-key" data-i18n="operatorKeyLabel">Operator key</label>
+    <input id="operator-key" type="password" autocomplete="off">
+    <button id="operator-submit" type="button" data-i18n="operatorButton">Log in as operator</button>
+    <div id="operator-notice" class="notice" hidden></div>
+    <p><a href="#" id="operator-to-login" data-i18n="tenantLink">Tenant administrator? Log in with CodEase</a></p>
+  </section>
+
+  <section id="settings" hidden>
+    <p><span data-i18n="loggedInAs">Logged in:</span> <strong id="settings-who"></strong> <button id="settings-logout" class="secondary" type="button" data-i18n="logoutButton">Log out</button></p>
+    <div id="tenant-fields" hidden>
+      <p data-i18n="tenantScopeIntro">Tenant administrators can change only their own write folders.</p>
+      <label for="tenant-folders"><span data-i18n="tenantFoldersLabel">Write folders of your tenant</span> <small data-i18n="tenantFoldersHint">Comma separated. Empty = read-only.</small></label>
+      <input id="tenant-folders">
+    </div>
+    <div id="operator-fields">
+    <label for="settings-key"><span data-i18n="keyLabel">OpenRouter API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
+    <input id="settings-key" type="password" autocomplete="off">
+    <label for="settings-model"><span data-i18n="modelLabel">Model</span> <small data-i18n="modelHint">OpenRouter name, e.g. anthropic/claude-sonnet-5.5 or google/gemini-3.8-flash</small></label>
+    <input id="settings-model" list="settings-models">
+    <datalist id="settings-models">
+      <option value="anthropic/claude-sonnet-5.5"><option value="anthropic/claude-opus-5.5"><option value="anthropic/claude-haiku-5.5">
+      <option value="google/gemini-3.8-flash"><option value="google/gemini-3.6-flash"><option value="google/gemini-3.5-flash-lite"><option value="google/gemini-4-hydrogen">
+    </datalist>
+    <label for="settings-tenants"><span data-i18n="tenantsLabel">Tenants and write folders</span> <small data-i18n="tenantsHint">One per line: address | folders open for writing (comma separated). With no folder, writing is off for that tenant.</small></label>
+    <textarea id="settings-tenants" placeholder="https://company.codease.io | MCP Sandbox, Test / Processes&#10;*.codease.io | MCP Sandbox"></textarea>
+    <label for="settings-origins"><span data-i18n="originsLabel">Allowed page origins (CORS)</span> <small data-i18n="originsHint">Origins of the CodEase pages that load the shell; one per line.</small></label>
+    <textarea id="settings-origins" placeholder="https://portal.example.com&#10;https://*.example.com"></textarea>
+    <label for="settings-daily-limit" data-i18n="dailyLimitLabel">Daily message limit per tenant (0 = no limit)</label>
+    <input id="settings-daily-limit" type="number" min="0" max="1000000">
+    <label for="settings-step-limit" data-i18n="stepLimitLabel">Maximum tool steps per turn (1–100)</label>
+    <input id="settings-step-limit" type="number" min="1" max="100">
+    <label for="settings-history-limit" data-i18n="historyLimitLabel">Maximum messages kept in history (4–200)</label>
+    <input id="settings-history-limit" type="number" min="4" max="200">
+    <label for="settings-session-minutes" data-i18n="sessionMinutesLabel">Session timeout, minutes (5–1440)</label>
+    <input id="settings-session-minutes" type="number" min="5" max="1440">
+    </div>
+    <button id="settings-save" type="button" data-i18n="saveButton">Save</button>
+    <div id="settings-notice" class="notice" hidden></div>
+  </section>
+</main>
+<script src="i18n.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

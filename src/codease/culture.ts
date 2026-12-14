@@ -1,23 +1,23 @@
 import type { CookieJar } from './cookies.ts';
 
 /**
- * CodEase kullanıcının kültürünü `cultPref` çerezinde tutar (ör. "tr-TR"); sunucu yanıtlarını (süreç ve eylem adları, form
- * başlıkları, doğrulama iletileri) bu çereze göre yerelleştirir. Çerez gelmezse varsayılan kültürle (İngilizce) yanıt verir.
- * Şifreyle girişte sunucu çerezi kendisi yazar; SSO'da gömen sayfa bildirir.
+ * CodEase keeps the user's culture in the `cultPref` cookie (e.g. "tr-TR") and localises server responses (process and action names,
+ * form captions, validation messages) by it. Without the cookie it answers in the default culture (English).
+ * On password login the server sets the cookie itself; with SSO the embedding page reports it.
  */
 export const CULTURE_COOKIE = 'cultPref';
 
-/** Geçerli bir kültür adıysa ("tr", "tr-TR", "sr-Latn-RS") onu, değilse null döndürür: değer istek başlığına yazılır. */
+/** Returns the value if it is a valid culture name ("tr", "tr-TR", "sr-Latn-RS"), otherwise null: the value is written into a request header. */
 export function cultureOf(value: unknown): string | null {
   const text = typeof value === 'string' ? value.trim() : '';
 
   return /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(text) ? text : null;
 }
 
-/** Giriş zincirinde toplanan çerezlerden kültür. */
+/** The culture from the cookies collected during the login chain. */
 export const cultureFromJar = (jar: CookieJar): string | null => cultureOf(jar.get(CULTURE_COOKIE));
 
-/** "ad=değer; ad2=değer2" biçimindeki çerez metninden kültür (SSO kanıtı bütün çerez başlığı olarak gelirse). */
+/** The culture from a cookie string "name=value; name2=value2" (when the SSO proof arrives as a whole cookie header). */
 export function cultureFromCookieHeader(header: string): string | null {
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
@@ -28,5 +28,5 @@ export function cultureFromCookieHeader(header: string): string | null {
   return null;
 }
 
-/** Kültürün dili ("tr-TR" → "tr"). */
+/** The language of a culture ("tr-TR" → "tr"). */
 export const languageOf = (culture: string): string => culture.split('-')[0].toLowerCase();
