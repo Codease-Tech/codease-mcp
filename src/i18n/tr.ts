@@ -78,6 +78,13 @@ export const tr: Messages = {
   'llm.rejected': 'OpenRouter isteği reddetti ({status}){detail}',
 
   'widget.newChat': 'Yeni sohbet',
+  'widget.historyTitle': 'Son sohbetler',
+  'widget.menuCollapse': 'Menüyü daralt',
+  'widget.menuExpand': 'Menüyü genişlet',
+  'widget.deleteChat': 'Sohbeti sil',
+  'widget.noChats': 'Henüz sohbet yok',
+  'widget.previousChat': '[Önceki konuşma, yalnızca bağlam için]',
+  'widget.newMessage': '[Yeni mesaj]',
   'widget.placeholder': 'Süreçler hakkında sorun ya da bir değişiklik isteyin…',
   'widget.send': 'Gönder',
   'widget.hero': 'Neyi değiştirmek istersiniz?',

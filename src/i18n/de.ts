@@ -78,6 +78,13 @@ export const de: Messages = {
   'llm.rejected': 'OpenRouter hat die Anfrage abgelehnt ({status}){detail}',
 
   'widget.newChat': 'Neuer Chat',
+  'widget.historyTitle': 'Letzte Chats',
+  'widget.menuCollapse': 'Menü einklappen',
+  'widget.menuExpand': 'Menü ausklappen',
+  'widget.deleteChat': 'Chat löschen',
+  'widget.noChats': 'Noch keine Chats',
+  'widget.previousChat': '[Frühere Unterhaltung, nur als Kontext]',
+  'widget.newMessage': '[Neue Nachricht]',
   'widget.placeholder': 'Fragen Sie zu Ihren Prozessen oder bitten Sie um eine Änderung…',
   'widget.send': 'Senden',
   'widget.hero': 'Was möchten Sie ändern?',

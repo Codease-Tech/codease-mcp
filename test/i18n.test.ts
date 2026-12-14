@@ -110,7 +110,10 @@ for (const locale of LOCALES) {
 
     assert.ok(texts.includes(t(locale, 'widget.hero')));
     assert.ok(texts.includes(t(locale, 'widget.newChat')));
-    assert.equal(nodes.find((n) => n.tag === 'button' && n.attributes['aria-label'])!.attributes['aria-label'], t(locale, 'widget.send'));
+    assert.ok(texts.includes(t(locale, 'widget.historyTitle')));
+    assert.ok(texts.includes(t(locale, 'widget.noChats')));
+    assert.equal(nodes.find((n) => n.tag === 'button' && n.attributes['aria-label'] && n.type === 'submit')!.attributes['aria-label'], t(locale, 'widget.send'));
+    assert.equal(nodes.find((n) => n.tag === 'button' && n.attributes['aria-expanded'])!.attributes['aria-label'], t(locale, 'widget.menuCollapse'));
     assert.equal(textarea.placeholder, t(locale, 'widget.placeholder'));
 
     textarea.value = 'hello';

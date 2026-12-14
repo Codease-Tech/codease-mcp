@@ -88,6 +88,13 @@ export const en = {
 
   // ---- Chat widget ----
   'widget.newChat': 'New chat',
+  'widget.historyTitle': 'Recent chats',
+  'widget.menuCollapse': 'Collapse menu',
+  'widget.menuExpand': 'Expand menu',
+  'widget.deleteChat': 'Delete chat',
+  'widget.noChats': 'No chats yet',
+  'widget.previousChat': '[Earlier conversation, for context only]',
+  'widget.newMessage': '[New message]',
   'widget.placeholder': 'Ask about your processes or request a change…',
   'widget.send': 'Send',
   'widget.hero': 'What would you like to change?',

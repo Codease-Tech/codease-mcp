@@ -39,11 +39,28 @@
     '.shell{--sheet:#fff;--paper:#f0f4f9;--hover:#e3e8ef;--ink:#1f1f1f;--ink-weak:#5f6368;--line:#c9cdd2;--blue:#0b57d0;--blue-deep:#0842a0;--blue-tint:#d3e3fd;--on-blue:#fff;--on-tint:#041e49;--bubble:#e9eef6;--red:#b3261e;--red-tint:#fceeee;--warn:#7a4d00;--warn-tint:#fff4dc;--g1:#4285f4;--g2:#9b72cb;--g3:#d96570;' +
     'height:100%;display:flex;flex-direction:column;color-scheme:light;font:400 15px/1.65 "Google Sans Text","Google Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--sheet);-webkit-font-smoothing:antialiased}' +
     '@media (prefers-color-scheme:dark){.shell{--sheet:#131314;--paper:#1e1f20;--hover:#333537;--ink:#e3e3e3;--ink-weak:#9aa0a6;--line:#444746;--blue:#a8c7fa;--blue-deep:#d3e3fd;--blue-tint:#1f3760;--on-blue:#062e6f;--on-tint:#d3e3fd;--bubble:#333537;--red:#f2b8b5;--red-tint:#3a2020;--warn:#ffd98a;--warn-tint:#3a2f14;color-scheme:dark}}' +
-    '.chat{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}' +
+    '.shell{container-type:inline-size;position:relative}' +
+    '.main{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr);transition:grid-template-columns .2s ease}' +
+    '.main[data-apps="collapsed"]{grid-template-columns:72px minmax(0,1fr)}' +
+    '.chat{position:relative;min-height:0;display:flex;flex-direction:column}' +
     '.chat>*{width:100%;max-width:680px;margin-inline:auto}' +
-    '.tools{flex:none;display:flex;justify-content:flex-end;padding:10px 16px 0}' +
-    '.ghost{font:inherit;font-size:13px;font-weight:500;border:0;border-radius:999px;background:transparent;color:var(--ink-weak);padding:6px 14px;cursor:pointer}' +
-    '.ghost:hover{background:var(--hover);color:var(--ink)}' +
+    '.apps{min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;background:var(--paper);padding:0 12px}' +
+    '.apps-head{flex:none;height:64px;display:flex;align-items:center;gap:8px;padding:0 0 0 0}' +
+    '.apps-toggle{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--ink-weak);cursor:pointer;display:grid;place-items:center}' +
+    '.apps-toggle:hover{background:var(--hover);color:var(--ink)}' +
+    '.apps-body{flex:1;padding-bottom:12px}' +
+    '.menu-item{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 16px;border:0;border-radius:999px;background:none;text-align:left;font:inherit;font-size:12pt;font-weight:300;color:var(--ink);cursor:pointer}' +
+    '.menu-item svg{flex:none;color:var(--ink-weak)}.menu-item:hover{background:var(--hover)}' +
+    '.apps-title{font-size:12pt;font-weight:300;color:var(--ink-weak);padding:20px 16px 8px}' +
+    '.chats{list-style:none;margin:0;padding:0}' +
+    '.chat-row{display:flex;align-items:center;border-radius:999px}.chat-row:hover{background:var(--hover)}.chat-row.is-current{background:var(--blue-tint);color:var(--on-tint)}' +
+    '.chat-name{flex:1;min-width:0;display:block;padding:9px 16px;border:0;background:none;text-align:left;font:inherit;font-size:12pt;font-weight:300;line-height:1.4;color:inherit;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.chat-del{flex:none;width:32px;height:32px;margin-right:4px;border:0;border-radius:50%;background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer;opacity:0}' +
+    '.chat-row:hover .chat-del,.chat-del:focus-visible{opacity:.7}.chat-del:hover{opacity:1}' +
+    '.quiet{color:var(--ink-weak);font-size:13px;padding:6px 16px}' +
+    '.main[data-apps="collapsed"] .apps-body{display:none}.main[data-apps="collapsed"] .apps-head{justify-content:center}' +
+    '@container (max-width:700px){.main{display:block;position:relative}.chat{height:100%}.apps{position:absolute;z-index:5;top:0;bottom:0;left:0;width:86%;max-width:340px;border-radius:0 20px 20px 0;box-shadow:0 12px 40px rgba(0,0,0,.28)}.main[data-apps="collapsed"] .apps{display:none}.opener{display:grid!important}}' +
+    '.opener{display:none;position:absolute;z-index:4;top:10px;left:10px}' +
     '.messages{flex:1;min-height:0;overflow-y:auto;padding:16px 16px 12px;display:flex;flex-direction:column;gap:24px}' +
     '.msg{overflow-wrap:anywhere}' +
     '.msg.user{align-self:flex-end;max-width:85%;padding:12px 20px;background:var(--bubble);border-radius:24px 6px 24px 24px;white-space:pre-wrap}' +
@@ -71,7 +88,7 @@
     '.send{width:40px;height:40px;border:0;border-radius:50%;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;cursor:pointer}' +
     '.send:hover{background:var(--blue-deep)}.send[disabled]{opacity:.4;cursor:default}' +
     '.shell[data-empty="true"] .chat{justify-content:center;gap:20px;padding-bottom:56px}' +
-    '.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages,.shell[data-empty="true"] .tools{display:none}' +
+    '.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages{display:none}' +
     '.shell[data-empty="true"] .composer{margin-bottom:0}' +
     ':focus-visible{outline:2px solid var(--blue);outline-offset:2px}';
 
@@ -83,6 +100,35 @@
   }
 
   var SVG = 'http://www.w3.org/2000/svg';
+
+  function icon(d) {
+    var svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '22');
+    svg.setAttribute('height', '22');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+  var ICON_MENU = 'M4 7h16M4 12h16M4 17h16';
+  var ICON_PLUS = 'M12 5v14M5 12h14';
+
+  /** Chat history lives in this browser only (localStorage, per CodEase address); the server keeps no transcripts. */
+  var MAX_CHATS = 30;
+  var MAX_TEXT = 8000;
+  function loadChats(key) {
+    try { var v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  function saveChats(key, chats) {
+    try { localStorage.setItem(key, JSON.stringify(chats.slice(0, MAX_CHATS))); } catch (e) { /* storage disabled or full */ }
+  }
 
   /** The round "send" arrow, built with DOM calls (no innerHTML anywhere in this file). */
   function arrowIcon() {
@@ -169,11 +215,30 @@
 
     var root = el('div', 'shell');
     root.setAttribute('data-empty', 'true');
-    var chat = el('div', 'chat');
-    var tools = el('div', 'tools');
-    var newChat = el('button', 'ghost', text.newChat);
+    var main = el('div', 'main');
+    var apps = el('nav', 'apps');
+    apps.setAttribute('aria-label', text.historyTitle);
+    var appsHead = el('div', 'apps-head');
+    var toggle = el('button', 'apps-toggle');
+    toggle.type = 'button';
+    toggle.appendChild(icon(ICON_MENU));
+    appsHead.appendChild(toggle);
+    var appsBody = el('div', 'apps-body');
+    var newChat = el('button', 'menu-item');
     newChat.type = 'button';
-    tools.appendChild(newChat);
+    newChat.appendChild(icon(ICON_PLUS));
+    newChat.appendChild(el('span', '', text.newChat));
+    var historyTitle = el('div', 'apps-title', text.historyTitle);
+    var chatList = el('ul', 'chats');
+    appsBody.appendChild(newChat);
+    appsBody.appendChild(historyTitle);
+    appsBody.appendChild(chatList);
+    apps.appendChild(appsHead);
+    apps.appendChild(appsBody);
+    var opener = el('button', 'apps-toggle opener');
+    opener.type = 'button';
+    opener.appendChild(icon(ICON_MENU));
+    var chat = el('div', 'chat');
     var list = el('div', 'messages');
     list.setAttribute('role', 'log');
     list.setAttribute('aria-live', 'polite');
@@ -189,12 +254,99 @@
     push.appendChild(arrowIcon());
     composer.appendChild(input);
     composer.appendChild(push);
-    chat.appendChild(tools);
     chat.appendChild(list);
     chat.appendChild(hero);
     chat.appendChild(composer);
-    root.appendChild(chat);
+    chat.appendChild(opener);
+    main.appendChild(apps);
+    main.appendChild(chat);
+    root.appendChild(main);
     host.appendChild(root);
+
+    // History: this browser only. current = the open chat record; carry = transcript sent once when an old chat is continued.
+    var storeKey = 'codease-mcp:chats:' + (ctx.codeaseRoot || '');
+    var chats = loadChats(storeKey);
+    var current = null;
+    var carry = null;
+    var appsKey = 'codease-mcp:apps-collapsed';
+    var collapsed;
+    try { collapsed = localStorage.getItem(appsKey); } catch (e) { collapsed = null; }
+    var hostWidth = ((host && host.host) || host || {}).clientWidth || window.innerWidth || 0;
+    var narrow = hostWidth > 0 && hostWidth < 700;
+    collapsed = narrow ? true : collapsed === '1';
+
+    function setCollapsed(value, remember) {
+      collapsed = value;
+      main.setAttribute('data-apps', value ? 'collapsed' : 'open');
+      var label = value ? text.menuExpand : text.menuCollapse;
+      toggle.setAttribute('aria-label', label);
+      toggle.setAttribute('aria-expanded', String(!value));
+      toggle.title = label;
+      opener.setAttribute('aria-label', text.menuExpand);
+      if (remember) { try { localStorage.setItem(appsKey, value ? '1' : '0'); } catch (e) { /* storage disabled */ } }
+    }
+    setCollapsed(collapsed, false);
+    toggle.addEventListener('click', function () { setCollapsed(!collapsed, true); });
+    opener.addEventListener('click', function () { setCollapsed(false, false); });
+
+    function remember(role, content) {
+      if (!current) {
+        current = { id: String(Date.now()) + Math.random().toString(36).slice(2, 7), title: '', updated: 0, messages: [] };
+        chats.unshift(current);
+      }
+      if (!current.title && role === 'user') current.title = content.replace(/\s+/g, ' ').slice(0, 60);
+      current.messages.push({ role: role, text: String(content).slice(0, MAX_TEXT) });
+      current.updated = Date.now();
+      chats.sort(function (a, b) { return b.updated - a.updated; });
+      saveChats(storeKey, chats);
+      renderChats();
+    }
+
+    function renderChats() {
+      chatList.textContent = '';
+      if (chats.length === 0) { chatList.appendChild(el('li', 'quiet', text.noChats)); return; }
+      chats.forEach(function (c) {
+        var row = el('li', 'chat-row' + (c === current ? ' is-current' : ''));
+        var open = el('button', 'chat-name', c.title || text.newChat);
+        open.type = 'button';
+        open.title = c.title;
+        open.addEventListener('click', function () { openChat(c); });
+        var del = el('button', 'chat-del', '\u00d7');
+        del.type = 'button';
+        del.setAttribute('aria-label', text.deleteChat);
+        del.title = text.deleteChat;
+        del.addEventListener('click', function () {
+          chats = chats.filter(function (x) { return x !== c; });
+          saveChats(storeKey, chats);
+          if (current === c) resetChat();
+          else renderChats();
+        });
+        row.appendChild(open);
+        row.appendChild(del);
+        chatList.appendChild(row);
+      });
+    }
+
+    function resetChat() {
+      if (abortController) abortController.abort();
+      sessionId = null;
+      current = null;
+      carry = null;
+      list.textContent = '';
+      setEmpty(true);
+      setBusy(false);
+      renderChats();
+    }
+
+    function openChat(c) {
+      if (busy) return;
+      resetChat();
+      current = c;
+      carry = c.messages.slice(-12);
+      c.messages.forEach(function (m) { append(m.role === 'user' ? 'user' : 'assistant', m.text); });
+      renderChats();
+      if (narrow) setCollapsed(true, false);
+    }
 
     function setEmpty(empty) { root.setAttribute('data-empty', empty ? 'true' : 'false'); }
 
@@ -273,6 +425,7 @@
         if (!state.bubble) state.bubble = append('assistant', data.text);
         else renderRich(state.bubble, data.text, openUrl, text.openInCodease);
         sessionId = data.sessionId || sessionId;
+        remember('assistant', data.text || state.raw);
         state.done = true;
       } else if (event === 'error') {
         append('error', data.message || text.genericError);
@@ -317,6 +470,12 @@
       input.value = '';
       input.style.height = '';
       append('user', message);
+      remember('user', message);
+      var outgoing = message;
+      if (carry && !sessionId) {
+        outgoing = text.previousChat + '\n' + carry.map(function (m) { return (m.role === 'user' ? '> ' : '') + m.text; }).join('\n\n').slice(-6000) + '\n\n' + text.newMessage + '\n' + message;
+      }
+      carry = null;
       setBusy(true);
       abortController = new AbortController();
       var state = { line: null, bubble: null, raw: '', done: false };
@@ -327,7 +486,7 @@
         return fetch(base + '/api/chat', {
           method: 'POST',
           headers: requestHeaders(ctx, token),
-          body: JSON.stringify({ text: message, sessionId: sessionId || undefined }),
+          body: JSON.stringify({ text: outgoing, sessionId: sessionId || undefined }),
           signal: abortController.signal,
         });
       }).then(function (res) {
@@ -354,13 +513,8 @@
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
-    newChat.addEventListener('click', function () {
-      if (abortController) abortController.abort();
-      sessionId = null;
-      list.textContent = '';
-      setEmpty(true);
-      setBusy(false);
-    });
+    newChat.addEventListener('click', function () { resetChat(); if (narrow) setCollapsed(true, false); });
+    renderChats();
   }
 
   function unmount() {

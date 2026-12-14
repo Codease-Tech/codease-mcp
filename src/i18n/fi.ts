@@ -78,6 +78,13 @@ export const fi: Messages = {
   'llm.rejected': 'OpenRouter hylkäsi pyynnön ({status}){detail}',
 
   'widget.newChat': 'Uusi keskustelu',
+  'widget.historyTitle': 'Viimeisimmät keskustelut',
+  'widget.menuCollapse': 'Pienennä valikko',
+  'widget.menuExpand': 'Laajenna valikko',
+  'widget.deleteChat': 'Poista keskustelu',
+  'widget.noChats': 'Ei keskusteluja vielä',
+  'widget.previousChat': '[Aiempi keskustelu, vain taustaksi]',
+  'widget.newMessage': '[Uusi viesti]',
   'widget.placeholder': 'Kysy prosesseistasi tai pyydä muutosta…',
   'widget.send': 'Lähetä',
   'widget.hero': 'Mitä haluaisit muuttaa?',
