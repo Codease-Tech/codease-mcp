@@ -836,3 +836,9 @@ test('workItemAction: nothing reaches the server when writing is disabled', asyn
   await assert.rejects(writer.workItemAction('wi-1', 'Save'), /Writing is disabled/);
   assert.equal(record.length, 0);
 });
+
+test('writeAll (web assistant): writing is open in every folder, including ones outside any writeFolders list', async () => {
+  const { writer } = setup({ environment: { ...ENVIRONMENT, writeFolders: [], writeAll: true } });
+
+  await assert.doesNotReject(writer.createProcess('Live', 'New'));
+});

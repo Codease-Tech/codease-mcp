@@ -13,6 +13,8 @@ export interface Session {
   history: Message[];
   /** True while a turn runs; a busy session is not cleaned up and accepts no second request. */
   busy: boolean;
+  /** Approvals the running turn is waiting for (confirmation id → resolver). */
+  pending: Map<string, (approved: boolean) => void>;
   lastUsed: number;
 }
 
@@ -40,7 +42,7 @@ export class SessionStore {
     mkdirSync(root, { mode: 0o700 });
     chmodSync(root, 0o700);
 
-    const session: Session = { id, tenant, user, root, history: [], busy: false, lastUsed: this.now() };
+    const session: Session = { id, tenant, user, root, history: [], busy: false, pending: new Map(), lastUsed: this.now() };
 
     this.sessions.set(id, session);
 

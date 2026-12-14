@@ -32,7 +32,9 @@ export function registerInfoTools(target: ToolRegistrar): void {
           [
             `${o.name} · ${o.address}`,
             `  login: ${readToken(o.name) ? 'logged in' : 'not logged in'}`,
-            o.writeFolders.length > 0
+            o.writeAll
+              ? '  writing: on in every folder (each change is confirmed with the user first)'
+              : o.writeFolders.length > 0
               ? `  writing: on, only in these folders (and their subfolders): ${o.writeFolders.join(', ')}`
               : '  writing: off (read-only: listing, pulling and outlining only)',
           ].join('\n'),

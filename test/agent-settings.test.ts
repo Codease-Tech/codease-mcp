@@ -35,7 +35,7 @@ test('seed tenants are written when there is no file or the tenant list is empty
   const dir = newDir();
   const file = join(dir, 'settings.json');
   new SettingsStore(file, { tenants: ['https://a.codease.io'] });
-  assert.deepEqual(new SettingsStore(file).read().tenants, [{ address: 'https://a.codease.io/', writeFolders: [] }]);
+  assert.deepEqual(new SettingsStore(file).read().tenants, [{ address: 'https://a.codease.io/', writeEnabled: true }]);
 
   // non-empty list: the seed is ignored
   new SettingsStore(file, { tenants: ['https://b.codease.io'] });
@@ -101,10 +101,10 @@ test('write: the current key is kept when the key field is missing, "" or the ma
 
 test('the tenant address is normalised; origins take the new URL().origin form', () => {
   const d = new SettingsStore(join(newDir(), 'settings.json'));
-  d.write({ tenants: [{ address: 'https://Example.codease.io', writeFolders: [' MCP Test ', ''] }], allowedOrigins: ['https://Portal.Example.com/', 'http://localhost:5173'] });
+  d.write({ tenants: [{ address: 'https://Example.codease.io', writeEnabled: false }], allowedOrigins: ['https://Portal.Example.com/', 'http://localhost:5173'] });
   const a = d.read();
 
-  assert.deepEqual(a.tenants, [{ address: 'https://example.codease.io/', writeFolders: ['MCP Test'] }]);
+  assert.deepEqual(a.tenants, [{ address: 'https://example.codease.io/', writeEnabled: false }]);
   assert.deepEqual(a.allowedOrigins, ['https://portal.example.com', 'http://localhost:5173']);
 });
 
@@ -115,9 +115,9 @@ test('an invalid address/limit/origin is rejected (400) and the file is unchange
   const before = readFileSync(file, 'utf8');
 
   const bad: Array<Partial<Parameters<SettingsStore['write']>[0]>> = [
-    { tenants: [{ address: 'http://remote.example.com', writeFolders: [] }] },
-    { tenants: [{ address: 'https://x.io/app/', writeFolders: [] }] },
-    { tenants: [{ address: 'this is not an address', writeFolders: [] }] },
+    { tenants: [{ address: 'http://remote.example.com', writeEnabled: true }] },
+    { tenants: [{ address: 'https://x.io/app/', writeEnabled: true }] },
+    { tenants: [{ address: 'this is not an address', writeEnabled: true }] },
     { stepLimit: 0 }, { stepLimit: 101 }, { stepLimit: 2.5 },
     { historyLimit: 3 }, { historyLimit: 201 },
     { sessionMinutes: 4 }, { sessionMinutes: 1441 },
@@ -132,7 +132,7 @@ test('an invalid address/limit/origin is rejected (400) and the file is unchange
 
 test('a local http address (localhost/127.0.0.1) is accepted as a tenant', () => {
   const d = new SettingsStore(join(newDir(), 'settings.json'));
-  d.write({ tenants: [{ address: 'http://127.0.0.1:8080', writeFolders: [] }] });
+  d.write({ tenants: [{ address: 'http://127.0.0.1:8080', writeEnabled: true }] });
   assert.equal(d.read().tenants[0].address, 'http://127.0.0.1:8080/');
 });
 
@@ -147,9 +147,10 @@ test('a corrupt JSON file gives an AppError (no silent fallback to defaults) and
   assert.ok(!JSON.stringify(readdirSync(join(file, '..'))).includes('tmp'));
 });
 
-test('tenantEnvironment: name is the host, address and write folders unchanged', () => {
-  assert.deepEqual(tenantEnvironment({ address: 'https://example.codease.io/', writeFolders: ['A'] }), { name: 'example.codease.io', address: 'https://example.codease.io/', writeFolders: ['A'] });
-  assert.equal(tenantEnvironment({ address: 'http://127.0.0.1:8080/', writeFolders: [] }).name, '127.0.0.1:8080');
+test('tenantEnvironment: name is the host; writing is open in every folder (writeAll) only when the tenant allows writing', () => {
+  assert.deepEqual(tenantEnvironment({ address: 'https://example.codease.io/', writeEnabled: true }), { name: 'example.codease.io', address: 'https://example.codease.io/', writeFolders: [], writeAll: true });
+  assert.deepEqual(tenantEnvironment({ address: 'https://example.codease.io/', writeEnabled: false }), { name: 'example.codease.io', address: 'https://example.codease.io/', writeFolders: [], writeAll: false });
+  assert.equal(tenantEnvironment({ address: 'http://127.0.0.1:8080/', writeEnabled: true }).name, '127.0.0.1:8080');
 });
 
 test('tenant patterns: normalised on save, round trip through the file and the mask; the daily limit defaults and validates', () => {
@@ -158,12 +159,12 @@ test('tenant patterns: normalised on save, round trip through the file and the m
 
   d.write({
     openrouterApiKey: 'sk-or-v1-abcdef1234',
-    tenants: [{ address: 'ACME.codease.io', writeFolders: [' Sandbox ', ''] }, { address: '*.codease.io', writeFolders: [] }],
+    tenants: [{ address: 'ACME.codease.io', writeEnabled: false }, { address: '*.codease.io', writeEnabled: true }],
     allowedOrigins: ['https://*.codease.io/', 'http://localhost:5173'],
     tenantDailyMessageLimit: 50,
   });
 
-  const expectedTenants = [{ address: 'https://acme.codease.io/', writeFolders: ['Sandbox'] }, { address: 'https://*.codease.io/', writeFolders: [] }];
+  const expectedTenants = [{ address: 'https://acme.codease.io/', writeEnabled: false }, { address: 'https://*.codease.io/', writeEnabled: true }];
   assert.deepEqual(new SettingsStore(file).read().tenants, expectedTenants);
   assert.deepEqual(d.masked().tenants, expectedTenants);
   assert.deepEqual(d.masked().allowedOrigins, ['https://*.codease.io', 'http://localhost:5173']);
@@ -177,11 +178,11 @@ test('invalid tenant / origin entries are rejected at save time with a 400 namin
   const err = (fn: () => unknown) => { try { fn(); } catch (e) { return e as AppError & { key?: string; params?: Record<string, unknown> }; } assert.fail('expected an error'); };
 
   for (const address of ['*', '*.com', 'http://acme.codease.io', '10.0.0.1', 'https://a.codease.io/app/', 'a.*.io']) {
-    const e = err(() => d.write({ tenants: [{ address, writeFolders: [] }] }));
+    const e = err(() => d.write({ tenants: [{ address, writeEnabled: true }] }));
     assert.equal(e.status, 400, address);
     assert.match(e.message, new RegExp(address.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')), address);
   }
-  assert.equal(err(() => d.write({ tenants: [{ address: 'a.codease.io', writeFolders: [] }, { address: 'https://A.codease.io/', writeFolders: [] }] })).status, 400);
+  assert.equal(err(() => d.write({ tenants: [{ address: 'a.codease.io', writeEnabled: true }, { address: 'https://A.codease.io/', writeEnabled: true }] })).status, 400);
   for (const origin of ['http://portal.example.com', 'https://*.com', '*', 'https://x.io/path']) {
     assert.equal(err(() => d.write({ allowedOrigins: [origin] })).status, 400, origin);
   }
@@ -192,7 +193,7 @@ test('invalid tenant / origin entries are rejected at save time with a 400 namin
 
 test('read is lenient: entries an older version accepted but the new rules reject are skipped, the rest still works', () => {
   const file = join(newDir(), 'settings.json');
-  writeFileSync(file, JSON.stringify({ tenants: [{ address: 'https://10.0.0.5/', writeFolders: [] }, { address: 'https://a.codease.io/', writeFolders: [] }], allowedOrigins: ['http://intranet:8080', 'https://portal.example.com'] }), { mode: 0o600 });
+  writeFileSync(file, JSON.stringify({ tenants: [{ address: 'https://10.0.0.5/', writeEnabled: true }, { address: 'https://a.codease.io/', writeEnabled: true }], allowedOrigins: ['http://intranet:8080', 'https://portal.example.com'] }), { mode: 0o600 });
 
   const a = new SettingsStore(file).read();
   assert.deepEqual(a.tenants.map((k) => k.address), ['https://a.codease.io/']);

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
@@ -10,7 +11,7 @@ import { AppError, localizedMessage, userError } from '../errors.ts';
 import { cultureOf } from '../codease/culture.ts';
 import { messagesFor, msg, resolveLocale, t, LOCALES, type Locale } from '../i18n/index.ts';
 import { agentTurn, trimHistory, type AgentEvent } from './loop.ts';
-import type { Message } from './llm/types.ts';
+import type { Message, ToolCall } from './llm/types.ts';
 import { SettingsStore, tenantEnvironment, type AgentSettings, type Tenant } from './settings.ts';
 import { AdminSessions, LoginLimiter, adminLogin, operatorKeyMatches, verifyUser } from './identity.ts';
 import { GeminiClient } from './llm/gemini.ts';
@@ -64,7 +65,7 @@ export function matchTenant(settings: AgentSettings, root: unknown): MatchedTena
 
   const best = bestTenantEntry(settings.tenants, target);
 
-  if (best) return { tenant: { address: target.address, writeFolders: best.entry.writeFolders }, target, exact: best.exact };
+  if (best) return { tenant: { address: target.address, writeEnabled: best.entry.writeEnabled }, target, exact: best.exact };
 
   throw userError('chat.tenantNotEnabled', {}, 403);
 }
@@ -77,6 +78,35 @@ export function corsAllowed(settings: AgentSettings, origin: string): boolean {
 /** The API key of the selected provider ('' = not configured). */
 const providerKey = (a: AgentSettings): string => (a.provider === 'gemini' ? a.geminiApiKey : a.openrouterApiKey);
 const defaultLlm = (a: AgentSettings): LlmClient => (a.provider === 'gemini' ? new GeminiClient({ key: a.geminiApiKey, model: a.model }) : new OpenRouterClient({ key: a.openrouterApiKey, model: a.model }));
+
+const APPROVAL_TIMEOUT_MS = 5 * 60_000;
+const DETAILS_LIMIT = 1500;
+
+/**
+ * Sends a `confirm` event (what the assistant wants to run) and waits until the user answers through POST /api/confirm.
+ * Resolves false on a refusal, after 5 minutes without an answer, or when the request is aborted (the user left).
+ */
+function askApproval(session: Session, call: ToolCall, write: (event: string, data: unknown) => void, signal: AbortSignal): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const id = randomUUID();
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (approved: boolean): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      session.pending.delete(id);
+      resolve(approved);
+    };
+    const onAbort = (): void => finish(false);
+
+    session.pending.set(id, finish);
+    timer = setTimeout(() => finish(false), APPROVAL_TIMEOUT_MS);
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    const details = JSON.stringify(call.input, null, 2);
+
+    write('confirm', { id, sessionId: session.id, tool: call.name, details: details.length > DETAILS_LIMIT ? `${details.slice(0, DETAILS_LIMIT)}…` : details });
+  });
+}
 
 const BODY_LIMIT = 64 * 1024;
 const COOKIE = 'ca_mcp_admin';
@@ -208,6 +238,7 @@ export function createHttpServer(b: HttpDeps): Server {
         historyLimit: config.historyLimit,
         locale,
         signal: controller.signal,
+        approve: (call) => askApproval(session, call, write, controller.signal),
         event: (o: AgentEvent) => {
           if (o.type === 'done') finalText = o.text;
           else write(o.type, { text: o.text });
@@ -238,6 +269,33 @@ export function createHttpServer(b: HttpDeps): Server {
 
   type AdminSession = { tenant: string; name: string; operator: boolean };
 
+  /** Answers a pending approval of the user's running turn (POST /api/confirm). Same identity checks as the chat. */
+  const confirm = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const rootHeader = req.headers['x-codease-root'];
+
+    if (typeof rootHeader !== 'string' || !rootHeader) throw userError('chat.rootHeaderRequired', {}, 400);
+
+    const token = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1];
+
+    if (!token) throw userError('chat.sessionRequired', {}, 401);
+
+    const { tenant } = await admitTenant(b.settings.read(), rootHeader);
+    const body = (await readBody(req)) as { sessionId?: unknown; id?: unknown; approve?: unknown };
+    const user = await verifyUser(tenantEnvironment(tenant), token, b.fetchImpl);
+
+    if (typeof body.sessionId !== 'string' || typeof body.id !== 'string' || typeof body.approve !== 'boolean') throw userError('chat.confirmInvalid', {}, 400);
+
+    const session = b.sessions.get(body.sessionId, tenant.address, user.id);
+    const resolve = session.pending.get(body.id);
+
+    if (!resolve) throw userError('chat.confirmNotFound', {}, 404);
+
+    session.pending.delete(body.id);
+    resolve(body.approve);
+
+    return writeJson(res, 200, { ok: true });
+  };
+
   const adminCookie = (req: IncomingMessage): AdminSession | null => {
     const raw = /(?:^|;\s*)ca_mcp_admin=([^;]+)/.exec(String(req.headers.cookie ?? ''))?.[1] ?? null;
     const session = b.adminSessions.validate(raw);
@@ -260,12 +318,12 @@ export function createHttpServer(b: HttpDeps): Server {
     return o;
   };
 
-  /** What a tenant administrator sees and may edit: only the write folders of their own tenant. */
-  const tenantView = (tenant: string): { scope: 'tenant'; tenant: string; writeFolders: string[] } => {
+  /** What a tenant administrator sees and may edit: only whether the assistant may write in their own tenant. */
+  const tenantView = (tenant: string): { scope: 'tenant'; tenant: string; writeEnabled: boolean } => {
     const target = parseTenantAddress(tenant);
     const best = target ? bestTenantEntry(b.settings.read().tenants, target) : null;
 
-    return { scope: 'tenant', tenant, writeFolders: best?.entry.writeFolders ?? [] };
+    return { scope: 'tenant', tenant, writeEnabled: best?.entry.writeEnabled ?? false };
   };
 
   const adminApi = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
@@ -340,15 +398,15 @@ export function createHttpServer(b: HttpDeps): Server {
       if (typeof g !== 'object' || g === null || Array.isArray(g)) throw userError('admin.settingsMustBeObject', {}, 400);
 
       if (!o.operator) {
-        // A tenant administrator changes only the write folders of their own tenant: anything else needs the operator.
-        if (Object.keys(g).some((k) => k !== 'writeFolders')) throw userError('admin.operatorOnly', {}, 403);
-        if (!Array.isArray(g.writeFolders)) throw userError('settings.mustBeList', { field: msg('field.writeFolders') }, 400);
+        // A tenant administrator changes only whether the assistant may write in their own tenant: anything else needs the operator.
+        if (Object.keys(g).some((k) => k !== 'writeEnabled')) throw userError('admin.operatorOnly', {}, 403);
+        if (typeof g.writeEnabled !== 'boolean') throw userError('settings.mustBeBoolean', { field: msg('field.writeEnabled') }, 400);
 
         // The entry is written as an exact entry for this tenant, so a wildcard entry shared with other tenants stays untouched.
         const current = b.settings.read();
         const rest = current.tenants.filter((k) => k.address !== o.tenant);
 
-        b.settings.write({ tenants: [...rest, { address: o.tenant, writeFolders: g.writeFolders as string[] }] });
+        b.settings.write({ tenants: [...rest, { address: o.tenant, writeEnabled: g.writeEnabled }] });
 
         return writeJson(res, 200, tenantView(o.tenant));
       }
@@ -370,7 +428,7 @@ export function createHttpServer(b: HttpDeps): Server {
     const adminDir = resolve(b.publicDir, 'admin');
 
     if (path === '/widget.js') target = resolve(b.publicDir, 'widget.js');
-    else if (path === '/admin' || path === '/admin/') target = join(adminDir, 'index.html');
+    else if (path === '/admin/') target = join(adminDir, 'index.html');
     else if (path.startsWith('/admin/')) {
       let decoded: string;
 
@@ -426,11 +484,18 @@ export function createHttpServer(b: HttpDeps): Server {
         }
 
         if (path === '/api/chat' && req.method === 'POST') return chat(req, res);
+        if (path === '/api/confirm' && req.method === 'POST') return confirm(req, res);
 
         throw userError('error.notFound', {}, 404);
       }
 
       if (path.startsWith('/admin/api/')) return adminApi(req, res, path);
+
+      if (path === '/admin' && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(308, { location: '/admin/' });
+
+        return void res.end();
+      }
 
       if (req.method === 'GET' && serveStatic(res, path)) return;
 

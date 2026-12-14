@@ -40,7 +40,7 @@ Only bootstrap values (needed before the settings can be read) come from the env
 | `CODEASE_MCP_OPERATOR_KEY` | env | operator key (≥ 16 characters) that enables the operator login in `/admin/`; without it the global settings cannot be edited from the panel (a notice is logged at startup) |
 | `CODEASE_MCP_TENANTS` | env, **first-run seed only** | comma-separated tenants written to the settings only while they contain no tenant; ignored afterwards (a warning is logged at startup if it differs from the stored list) |
 | `provider` (`openrouter` or `gemini`), OpenRouter key, Gemini key, model | settings (`/admin/`, operator) | keys shown masked; empty keeps them. With `gemini` the model is a bare Gemini name (`gemini-3.8-flash`; `google/` prefix accepted) and the key goes straight to Google's `generateContent` API, no OpenRouter account needed |
-| `tenants` (address or pattern + write folders) | settings (`/admin/`, operator; a tenant administrator edits only their own write folders) | see below |
+| `tenants` (address or pattern + `writeEnabled`) | settings (`/admin/`, operator; a tenant administrator edits only `writeEnabled` of their own tenant) | see below |
 | `allowedOrigins` | settings (`/admin/`, operator) | extra CORS origins |
 | `tenantDailyMessageLimit` | settings (`/admin/`, operator) | chat messages per tenant per UTC day; 0 = off; in memory (resets on restart); exceeded → 429 |
 | `stepLimit`, `historyLimit`, `sessionMinutes` | settings (`/admin/`, operator) | |
@@ -52,22 +52,26 @@ Fixed security constants (not settings): request body limit 64 KB, admin login l
 
 1. Set `CODEASE_MCP_OPERATOR_KEY` (and, on first setup, at least one tenant with `CODEASE_MCP_TENANTS`), then open `/admin/` → **Server operator? Log in with the operator key**.
 2. As operator, pick the **provider** and enter its API key and the **model** (OpenRouter: `anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`; Gemini direct: `gemini-3.8-flash`).
-3. **Tenants and write folders** (operator): one per line, `address | folder, folder`. If no folder is given, writing is off for that tenant; the write safeguards are the same as with stdio.
+3. **Tenants** (operator): one per line, `address` or `address | read-only`. In a listed tenant the assistant may write in every folder, but **every change is confirmed by the user in the chat first** (see below); `read-only` turns writing off for that tenant.
 4. **Allowed page origins (CORS):** extra page origins; the origins of the listed tenants are always allowed.
 5. Add it to the shell's module list: `{"id":"mcp-process","name":"Process Assistant","widgetUrl":"https://<server>/widget.js"}`.
 
 ### Who can change what
 
 - **Operator** (operator key): everything in the table above that is marked *operator*: model key, model, tenant list, allowed origins, limits.
-- **Tenant administrator** (CodEase administrator of a listed tenant, logged in with their CodEase account on `/admin/`): sees and edits **only the write folders of their own tenant**. Any other field in the request is refused with 403. If the tenant is covered by a wildcard entry (`*.codease.io`), saving creates an exact entry for that tenant; the wildcard and the other tenants are untouched. The tenant administrator's cookie stops working once the tenant is removed from the list.
+- **Tenant administrator** (CodEase administrator of a listed tenant, logged in with their CodEase account on `/admin/`): sees and edits **only whether the assistant may write in their own tenant** (`writeEnabled`). Any other field in the request is refused with 403. If the tenant is covered by a wildcard entry (`*.codease.io`), saving creates an exact entry for that tenant; the wildcard and the other tenants are untouched. The tenant administrator's cookie stops working once the tenant is removed from the list.
 - The operator key is compared in constant time; wrong keys count towards the same login lockout as CodEase logins. The operator cookie is valid for 8 hours and only while the key is configured.
 - There is no mode that admits tenants outside the list: a tenant must be listed (exact or pattern) to use the assistant.
+
+### Approval of changes
+
+There are no write folders in the web assistant. Every call that changes something in CodEase (`create_process`, `open_version`, `push_process`, `save_process`, `discard_push`, `activate_version`, `archive_version`, `set_version_test`, `start_work_item`, `work_item_action`) is held until the user answers an **Approve / Decline** prompt in the chat: the stream sends a `confirm` event (`id`, `sessionId`, `tool`, `details`), the widget shows the details and posts the answer to `POST /api/confirm` (`{ sessionId, id, approve }`, same `Authorization` and `X-Codease-Root` headers as the chat; only the session's owner can answer). No answer within 5 minutes, a dropped connection or a decline means the tool does not run and the model is told so. The loop fails closed: without an approver a changing tool never runs. The work-folder tools (`edit_file`, `write_file`) only touch the session's scratch folder and need no approval. Delete and copy calls stay blocked by the write gate regardless. (The stdio server is unchanged: it keeps `writeFolders` in `environments.json`, and your MCP client does its own per-tool approval.)
 
 ### Tenant patterns
 
 - A tenant is a host (`acme.codease.io`, `https://acme.codease.io/`, optional `:port`, case-insensitive, no path) or a pattern `*.domain`, which matches **exactly one** extra label: `*.codease.io` matches `a.codease.io`, not `a.b.codease.io`, `codease.io`, `evilcodease.io` or `x.codease.io.evil.com`. Stored as `https://host/` / `https://*.domain/`.
 - `*`, wildcards on fewer than two labels (`*.com`), IP addresses (except `127.0.0.1`) and paths are rejected when saving, with a message naming the entry. `http://` is accepted only for `localhost` / `127.0.0.1`.
-- The most specific entry wins: an exact host beats a wildcard (so `acme.codease.io | Sandbox` and `*.codease.io` can coexist with different write folders).
+- The most specific entry wins: an exact host beats a wildcard (so `acme.codease.io | read-only` and `*.codease.io` can coexist with different write settings).
 - Allowed origins: `https://host`, `https://*.domain` (same one-label rule), `http://localhost[:port]`, `http://127.0.0.1[:port]`.
 
 ### Network guards and CORS
@@ -93,7 +97,9 @@ Endpoints: `GET /api/config`, `POST /api/chat` (SSE events: `status`, `chunk`, `
 
 ## Breaking changes
 
-- Zeus mode was removed (`allowAnyTenant`, `zeusWriteFolders`, `confirmZeus`); old keys in `settings.json` are ignored. Global settings now need the operator key (`CODEASE_MCP_OPERATOR_KEY`); tenant administrators can edit only their own tenant's write folders (`PUT /admin/api/settings` with `{ "writeFolders": [...] }`). `GET /admin/api/settings` returns `scope: "operator" | "tenant"`, `GET /admin/api/me` returns `operator`.
+- Web assistant: `tenants[].writeFolders` is replaced by `tenants[].writeEnabled` (default `true`); the assistant may write in any folder, each change is approved by the user in the chat (`confirm` SSE event, `POST /api/confirm`). The tenant administrator's panel edits `writeEnabled` (`PUT /admin/api/settings` with `{ "writeEnabled": false }`). The stdio server still uses `writeFolders`.
+
+- Zeus mode was removed (`allowAnyTenant`, `zeusWriteFolders`, `confirmZeus`); old keys in `settings.json` are ignored. Global settings now need the operator key (`CODEASE_MCP_OPERATOR_KEY`); tenant administrators can edit only their own tenant's write folders (`PUT /admin/api/settings` with `{ "writeEnabled": false }`). `GET /admin/api/settings` returns `scope: "operator" | "tenant"`, `GET /admin/api/me` returns `operator`.
 
 Unreleased; **no migration** is provided. Rename existing files and fields by hand if you have any.
 

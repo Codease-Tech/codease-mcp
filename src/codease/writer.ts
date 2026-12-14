@@ -189,7 +189,7 @@ export class Writer {
   ) {}
 
   private ensureWritable(): void {
-    if (this.environment.writeFolders.length === 0) {
+    if (!this.environment.writeAll && this.environment.writeFolders.length === 0) {
       throw new AppError(
         `Writing is disabled in environment "${this.environment.name}". To enable it, add "writeFolders": ["<folder name>"] to this environment in environments.json; only processes in those folders are written.`,
         403,
@@ -198,6 +198,8 @@ export class Writer {
   }
 
   private ensureFolderAllowed(folderPath: string): void {
+    if (this.environment.writeAll) return;
+
     const key = pathKey(folderPath);
     const allowed = key !== '' && this.environment.writeFolders.map(pathKey).some((k) => k !== '' && (key === k || key.startsWith(`${k} / `)));
 

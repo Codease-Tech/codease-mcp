@@ -45,6 +45,12 @@
     '.m.assistant{align-self:flex-start;background:#f0f3f8}' +
     '.m.error{align-self:flex-start;background:#fdecea;color:#8a1f17}' +
     '.status{align-self:flex-start;font-size:12px;color:#6b7684}' +
+    '.confirm{align-self:flex-start;max-width:90%;border:2px solid #e65100;background:#fff8f0;border-radius:10px;padding:10px 12px}' +
+    '.confirm b{display:block;margin-bottom:4px}' +
+    '.confirm pre{margin:6px 0;max-height:180px;overflow:auto;background:#fff;border:1px solid #f0d9c4;border-radius:6px;padding:6px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}' +
+    '.confirm button{font:inherit;padding:5px 14px;border-radius:6px;border:1px solid #cfd6e0;background:#fff;cursor:pointer;margin-right:8px}' +
+    '.confirm button.yes{background:#1f6feb;color:#fff;border-color:#1f6feb}' +
+    '.confirm .result{font-size:12px;color:#6b7684}' +
     '.bottom{display:flex;gap:8px;padding:10px 14px;border-top:1px solid #e3e8ef}' +
     'textarea{flex:1;resize:none;font:inherit;padding:8px 10px;border:1px solid #cfd6e0;border-radius:8px;min-height:40px;max-height:140px}' +
     '.send{font:inherit;padding:0 16px;border:0;border-radius:8px;background:#1f6feb;color:#fff;cursor:pointer}' +
@@ -114,11 +120,53 @@
       push.disabled = d;
     }
 
+    /** Shows the assistant's pending CodEase change with Approve / Decline; the answer goes to POST /api/confirm. */
+    function askConfirm(data) {
+      var box = el('div', 'confirm');
+      box.appendChild(el('b', '', text.confirmTitle));
+      box.appendChild(el('div', '', text.confirmTool.replace('{tool}', data.tool)));
+      box.appendChild(el('pre', '', data.details || ''));
+      var yes = el('button', 'yes', text.approve);
+      var no = el('button', '', text.reject);
+      yes.type = 'button';
+      no.type = 'button';
+      box.appendChild(yes);
+      box.appendChild(no);
+      list.appendChild(box);
+      list.scrollTop = list.scrollHeight;
+
+      function answer(approve) {
+        yes.disabled = true;
+        no.disabled = true;
+
+        Promise.resolve(ctx.getToken()).then(function (token) {
+          return fetch(base + '/api/confirm', {
+            method: 'POST',
+            headers: requestHeaders(ctx, token),
+            body: JSON.stringify({ sessionId: data.sessionId, id: data.id, approve: approve }),
+          });
+        }).then(function (res) {
+          if (!res.ok) return res.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.message || text.requestFailed.replace('{status}', String(res.status))); });
+          box.textContent = '';
+          box.appendChild(el('div', 'result', (approve ? text.approved : text.declined).replace('{tool}', data.tool)));
+        }).catch(function (e) {
+          yes.disabled = false;
+          no.disabled = false;
+          append('error', (e && e.message) || text.connectionError);
+        });
+      }
+
+      yes.addEventListener('click', function () { answer(true); });
+      no.addEventListener('click', function () { answer(false); });
+    }
+
     function handleEvent(event, data, state) {
       if (event === 'status') {
         if (!state.line) state.line = el('div', 'status');
         state.line.textContent = data.text;
         list.appendChild(state.line);
+      } else if (event === 'confirm') {
+        askConfirm(data);
       } else if (event === 'chunk') {
         if (!state.bubble) state.bubble = append('assistant', '');
         state.bubble.textContent += data.text;

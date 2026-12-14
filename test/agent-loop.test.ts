@@ -250,3 +250,33 @@ test('review: no partialHistory when aborted before any tool ran', async () => {
   controller.abort();
   await assert.rejects(agentTurn(input(scriptedLlm([reply('x')]).llm, { signal: controller.signal }).g), (e: Error & { partialHistory?: unknown }) => e.partialHistory === undefined);
 });
+
+test('CodEase-changing tools need the approver: no approver or a refusal means the tool does not run and the model gets an error result; approval runs it; read-only tools never ask', async () => {
+  const ran: string[] = [];
+  const collector = new ToolCollector();
+  collector.registerTool('create_process', { description: 'writes', inputSchema: {}, annotations: { readOnlyHint: false } }, async () => { ran.push('create_process'); return { content: [{ type: 'text', text: 'created' }] }; });
+  collector.registerTool('list_processes', { description: 'reads', inputSchema: {}, annotations: { readOnlyHint: true } }, async () => { ran.push('list_processes'); return { content: [{ type: 'text', text: 'list' }] }; });
+
+  const run = async (approve: TurnInput['approve']) => {
+    ran.length = 0;
+    const asked: string[] = [];
+    const { llm } = scriptedLlm([toolRequest(call('a', 'list_processes'), call('b', 'create_process')), reply('end')]);
+    const messages = await agentTurn({ llm, system: 's', history: [], text: 'go', tools: collector, context: context(rootDir()), stepLimit: 5, historyLimit: 40, event: () => {}, ...(approve ? { approve: async (c) => { asked.push(c.name); return approve(c); } } : {}) });
+
+    return { messages, asked, ran: [...ran] };
+  };
+
+  const none = await run(undefined);
+  assert.deepEqual(none.ran, ['list_processes'], 'fail closed without an approver');
+  assert.match((none.messages.find((m) => m.role === 'tool' && m.callId === 'b') as { text: string }).text, /did not approve/);
+
+  const no = await run(async () => false);
+  assert.deepEqual(no.asked, ['create_process'], 'only the changing tool asked');
+  assert.deepEqual(no.ran, ['list_processes']);
+
+  const yes = await run(async () => true);
+  assert.deepEqual(yes.ran, ['list_processes', 'create_process']);
+
+  const thrown = await run(async () => { throw new Error('boom'); });
+  assert.deepEqual(thrown.ran, ['list_processes'], 'an approver error counts as a refusal');
+});

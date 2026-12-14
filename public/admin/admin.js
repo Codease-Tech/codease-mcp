@@ -53,7 +53,7 @@
   }
 
   function tenantsToText(list) {
-    return (list || []).map(function (t) { return t.address + (t.writeFolders && t.writeFolders.length ? ' | ' + t.writeFolders.join(', ') : ''); }).join('\n');
+    return (list || []).map(function (t) { return t.address + (t.writeEnabled === false ? ' | read-only' : ''); }).join('\n');
   }
 
   function textToTenants(value) {
@@ -61,14 +61,12 @@
       var parts = line.split('|');
       return {
         address: parts[0].trim(),
-        writeFolders: (parts[1] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+        writeEnabled: (parts[1] || '').trim().toLowerCase() !== 'read-only',
       };
     });
   }
 
   function lines(value) { return value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
-
-  function commaList(value) { return value.split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
 
   function showProvider() {
     var gemini = $('settings-provider').value === 'gemini';
@@ -84,7 +82,7 @@
     $('tenant-fields').hidden = operator;
 
     if (!operator) {
-      $('tenant-folders').value = (s.writeFolders || []).join(', ');
+      $('tenant-write').checked = s.writeEnabled === true;
       return;
     }
 
@@ -153,7 +151,7 @@
     };
 
     if (!$('tenant-fields').hidden) {
-      api('PUT', 'settings', { writeFolders: commaList($('tenant-folders').value) }).then(saved).catch(failed);
+      api('PUT', 'settings', { writeEnabled: $('tenant-write').checked }).then(saved).catch(failed);
       return;
     }
 

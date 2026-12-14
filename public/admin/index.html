@@ -16,6 +16,7 @@
   textarea{min-height:72px} button{font:inherit;padding:8px 16px;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer;margin-top:16px}
   button.secondary{background:#fff;color:#1c2430;border:1px solid #cfd6e0;margin-left:8px}
   .notice{margin-top:12px;padding:8px 12px;border-radius:6px} .notice.error{background:#fdecea;color:#8a1f17} .notice.ok{background:#e8f5e9;color:#1b5e20}
+  label.check{display:flex;align-items:flex-start;gap:8px} label.check input{width:auto;margin-top:4px;flex:none} label.check span{overflow-wrap:anywhere}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -54,8 +55,7 @@
     <p><span data-i18n="loggedInAs">Logged in:</span> <strong id="settings-who"></strong> <button id="settings-logout" class="secondary" type="button" data-i18n="logoutButton">Log out</button></p>
     <div id="tenant-fields" hidden>
       <p data-i18n="tenantScopeIntro">Tenant administrators can change only their own write folders.</p>
-      <label for="tenant-folders"><span data-i18n="tenantFoldersLabel">Write folders of your tenant</span> <small data-i18n="tenantFoldersHint">Comma separated. Empty = read-only.</small></label>
-      <input id="tenant-folders">
+      <label class="check" for="tenant-write"><input id="tenant-write" type="checkbox"><span><span data-i18n="tenantWriteLabel">Let the assistant make changes in my tenant</span> <small data-i18n="tenantWriteHint">Every change still needs approval in the chat.</small></span></label>
     </div>
     <div id="operator-fields">
     <label for="settings-provider" data-i18n="providerLabel">Model provider</label>
@@ -75,7 +75,7 @@
       <option value="google/gemini-3.8-flash"><option value="google/gemini-3.6-flash"><option value="google/gemini-3.5-flash-lite"><option value="google/gemini-4-hydrogen">
     </datalist>
     <label for="settings-tenants"><span data-i18n="tenantsLabel">Tenants and write folders</span> <small data-i18n="tenantsHint">One per line: address | folders open for writing (comma separated). With no folder, writing is off for that tenant.</small></label>
-    <textarea id="settings-tenants" placeholder="https://company.codease.io | MCP Sandbox, Test / Processes&#10;*.codease.io | MCP Sandbox"></textarea>
+    <textarea id="settings-tenants" placeholder="https://company.codease.io&#10;*.codease.io | read-only"></textarea>
     <label for="settings-origins"><span data-i18n="originsLabel">Allowed page origins (CORS)</span> <small data-i18n="originsHint">Origins of the CodEase pages that load the shell; one per line.</small></label>
     <textarea id="settings-origins" placeholder="https://portal.example.com&#10;https://*.example.com"></textarea>
     <label for="settings-daily-limit" data-i18n="dailyLimitLabel">Daily message limit per tenant (0 = no limit)</label>
@@ -91,7 +91,7 @@
     <div id="settings-notice" class="notice" hidden></div>
   </section>
 </main>
-<script src="i18n.js"></script>
-<script src="admin.js"></script>
+<script src="/admin/i18n.js"></script>
+<script src="/admin/admin.js"></script>
 </body>
 </html>

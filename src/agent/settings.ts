@@ -9,8 +9,8 @@ import { DEFAULT_KNOWLEDGE_PATH } from '../platform-knowledge.ts';
 export interface Tenant {
   /** Site root ending with "/" (`https://host/`), or a pattern `https://*.domain/` covering one extra label (see tenant-access.ts). */
   address: string;
-  /** Folders open for writing in this tenant; empty means writing is off. */
-  writeFolders: string[];
+  /** The assistant may write in this tenant (every write still needs the user's approval in the chat); false = read-only. */
+  writeEnabled: boolean;
 }
 
 export type Provider = 'openrouter' | 'gemini';
@@ -136,7 +136,7 @@ export class SettingsStore {
         return;
       }
 
-      this.write({ tenants: addresses.map((address) => ({ address, writeFolders: [] })) });
+      this.write({ tenants: addresses.map((address) => ({ address, writeEnabled: true })) });
     } catch {
       // corrupt file or invalid address: the seed is skipped; the real error shows up on read()/write()
     }
@@ -144,7 +144,7 @@ export class SettingsStore {
 }
 
 export function tenantEnvironment(tenant: Tenant): Environment {
-  return { name: new URL(tenant.address).host, address: tenant.address, writeFolders: tenant.writeFolders };
+  return { name: new URL(tenant.address).host, address: tenant.address, writeFolders: [], writeAll: tenant.writeEnabled };
 }
 
 function intInRange(field: MessageKey, value: unknown, min: number, max: number): number {
@@ -157,10 +157,6 @@ function list(field: MessageKey, value: unknown): unknown[] {
   if (!Array.isArray(value)) throw userError('settings.mustBeList', { field: msg(field) }, 400);
 
   return value;
-}
-
-function folders(field: MessageKey, value: unknown): string[] {
-  return list(field, value ?? []).flatMap((f) => (typeof f === 'string' && f.trim() ? [f.trim()] : []));
 }
 
 function warnSkipped(kind: string, value: unknown): void {
@@ -203,7 +199,11 @@ function validate(s: AgentSettings, lenient = false): AgentSettings {
 
     seen.add(address);
 
-    return [{ address, writeFolders: folders('field.writeFolders', tenant.writeFolders) }];
+    const writeEnabled = tenant.writeEnabled ?? true;
+
+    if (typeof writeEnabled !== 'boolean') throw userError('settings.mustBeBoolean', { field: msg('field.writeEnabled') }, 400);
+
+    return [{ address, writeEnabled }];
   });
   const allowedOrigins = [...new Set(list('field.allowedOrigins', s.allowedOrigins).flatMap((origin) => {
     const normalized = normalizeOriginPattern(origin);

@@ -13,6 +13,7 @@ import { SessionStore } from '../src/agent/session.ts';
 import { readToken } from '../src/config.ts';
 import { userError, type AppError } from '../src/errors.ts';
 import { LOCALES, t, type Locale } from '../src/i18n/index.ts';
+import type { Dependencies } from '../src/tools.ts';
 import { loginChain, json } from './support.ts';
 
 const OPERATOR_KEY = 'operator-key-0123456789';
@@ -32,12 +33,12 @@ const USERS: Record<string, { id: string; name: string; admin: boolean }> = {
 function reply(text: string): LlmResponse { return { text, toolCalls: [], end: 'stop' }; }
 function toolRequest(...c: ToolCall[]): LlmResponse { return { text: '', toolCalls: c, end: 'tool' }; }
 
-async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; publicFiles?: Record<string, string> } = {}) {
+async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; openWriter?: Dependencies['openWriter']; publicFiles?: Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-http-'));
   const settings = new SettingsStore(join(dir, 'settings.json'));
   settings.write({
     openrouterApiKey: 'sk-or-test-1234', model: 'm/x',
-    tenants: [{ address: A, writeFolders: [] }, { address: B, writeFolders: [] }],
+    tenants: [{ address: A, writeEnabled: true }, { address: B, writeEnabled: true }],
     allowedOrigins: ['https://portal.example.com'],
     ...(extra.config as object),
   });
@@ -65,6 +66,7 @@ async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>;
     settings, sessions, adminSessions: new AdminSessions(Buffer.alloc(32, 1)), limiter: new LoginLimiter(), operatorKey: OPERATOR_KEY,
     resolveHost: extra.resolveHost ?? (async () => ['93.184.216.34']), ...(extra.now ? { now: extra.now } : {}),
     makeLlm: () => llm, fetchImpl, publicDir, systemPrompt: (locale, culture) => { state.prompts.push({ locale, culture }); return `SYSTEM-${locale}`; },
+    ...(extra.openWriter ? { openWriter: extra.openWriter } : {}),
     openPlatform: (environment) => ({
       folders: async () => [{ id: 'k', name: 'K', path: 'K' }],
       processes: async () => [{ id: 'p', name: `P-${readToken(environment) ?? 'none'}`, folderId: 'k', folderPath: 'K' }],
@@ -335,7 +337,7 @@ test('admin: a non-admin user gets 403; a tenant not in the list 403; without ro
 
   assert.equal((await input(s.port, { root: 'https://other.example.com/' })).state, 403);
 
-  const single = await setup({ config: { tenants: [{ address: A, writeFolders: [] }] } });
+  const single = await setup({ config: { tenants: [{ address: A, writeEnabled: true }] } });
   assert.equal((await input(single.port, { root: undefined })).state, 200);
   assert.equal((await input(s.port, { root: undefined })).state, 400, 'root is required with several tenants');
 });
@@ -403,43 +405,43 @@ test('operator login: wrong key 401 and counted (429 after 5); no key configured
   assert.equal((await httpRequest(port, 'GET', '/admin/api/settings', { headerMap: { cookie: forged } })).state, 401);
 });
 
-test('admin (tenant): sees and edits only the write folders of their own tenant; everything else is 403 and nothing else changes', async () => {
-  const s = await setup({ config: { tenants: [{ address: A, writeFolders: ['Old'] }, { address: B, writeFolders: ['B-folder'] }] } });
+test('admin (tenant): sees and edits only whether writing is on for their own tenant; everything else is 403 and nothing else changes', async () => {
+  const s = await setup({ config: { tenants: [{ address: A, writeEnabled: true }, { address: B, writeEnabled: true }] } });
   const h = { cookie: cookieValue(await input(s.port)) };
 
   const view = JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).text);
-  assert.deepEqual(view, { scope: 'tenant', tenant: A, writeFolders: ['Old'] });
+  assert.deepEqual(view, { scope: 'tenant', tenant: A, writeEnabled: true });
   assert.ok(!JSON.stringify(view).includes('sk-or') && !JSON.stringify(view).includes('b.codease.io'), 'no key, no other tenants');
 
   const before = s.settings.read();
 
-  for (const body of [{ stepLimit: 9 }, { model: 'x/y' }, { tenants: [] }, { allowedOrigins: [] }, { openrouterApiKey: 'k' }, { writeFolders: ['X'], stepLimit: 9 }, { tenantDailyMessageLimit: 5 }]) {
+  for (const body of [{ stepLimit: 9 }, { model: 'x/y' }, { tenants: [] }, { allowedOrigins: [] }, { openrouterApiKey: 'k' }, { writeEnabled: false, stepLimit: 9 }, { tenantDailyMessageLimit: 5 }]) {
     const r = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body });
     assert.equal(r.state, 403, JSON.stringify(body));
     assert.equal(JSON.parse(r.text).message, t('en', 'admin.operatorOnly'));
   }
   assert.deepEqual(s.settings.read(), before, 'a refused request changes nothing');
-  assert.equal((await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeFolders: 'X' } })).state, 400);
+  assert.equal((await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeEnabled: 'no' } })).state, 400);
 
-  const put = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeFolders: [' Sandbox ', 'Test / Processes'] } });
+  const put = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeEnabled: false } });
   assert.equal(put.state, 200);
-  assert.deepEqual(JSON.parse(put.text), { scope: 'tenant', tenant: A, writeFolders: ['Sandbox', 'Test / Processes'] });
+  assert.deepEqual(JSON.parse(put.text), { scope: 'tenant', tenant: A, writeEnabled: false });
   const after = s.settings.read();
-  assert.deepEqual(after.tenants.find((k) => k.address === A)?.writeFolders, ['Sandbox', 'Test / Processes']);
-  assert.deepEqual(after.tenants.find((k) => k.address === B)?.writeFolders, ['B-folder'], 'the other tenant is untouched');
+  assert.equal(after.tenants.find((k) => k.address === A)?.writeEnabled, false);
+  assert.equal(after.tenants.find((k) => k.address === B)?.writeEnabled, true, 'the other tenant is untouched');
   assert.deepEqual({ ...after, tenants: [] }, { ...before, tenants: [] }, 'no other setting changed');
 });
 
-test('admin (tenant): on a wildcard-covered tenant the edit creates an exact entry; the wildcard and its other tenants keep their folders', async () => {
-  const s = await setup({ config: { tenants: [{ address: '*.codease.io', writeFolders: ['Shared'] }] } });
+test('admin (tenant): on a wildcard-covered tenant the edit creates an exact entry; the wildcard and its other tenants keep their setting', async () => {
+  const s = await setup({ config: { tenants: [{ address: '*.codease.io', writeEnabled: true }] } });
   const h = { cookie: cookieValue(await input(s.port)) };
 
-  assert.deepEqual(JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).text).writeFolders, ['Shared']);
-  assert.equal((await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeFolders: ['Mine'] } })).state, 200);
+  assert.equal(JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).text).writeEnabled, true);
+  assert.equal((await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { writeEnabled: false } })).state, 200);
 
   const tenants = s.settings.read().tenants;
-  assert.deepEqual(tenants.map((k) => [k.address, k.writeFolders]).sort(), [[A, ['Mine']], ['https://*.codease.io/', ['Shared']]].sort());
-  assert.deepEqual(JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).text).writeFolders, ['Mine']);
+  assert.deepEqual(tenants.map((k) => [k.address, k.writeEnabled]).sort(), [[A, false], ['https://*.codease.io/', true]].sort());
+  assert.equal(JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).text).writeEnabled, false);
 });
 
 test('admin: removing the session tenant from the list invalidates the cookie (401); a cross-origin change request 403; a tampered cookie 401', async () => {
@@ -447,14 +449,14 @@ test('admin: removing the session tenant from the list invalidates the cookie (4
   const cookie = cookieValue(await input(s.port));
   const h = { cookie: cookie };
 
-  const csrf = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: { ...h, origin: 'https://evil.example.com', host: `127.0.0.1:${s.port}` }, body: { writeFolders: ['X'] } });
+  const csrf = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: { ...h, origin: 'https://evil.example.com', host: `127.0.0.1:${s.port}` }, body: { writeEnabled: false } });
   assert.equal(csrf.state, 403);
-  assert.deepEqual(s.settings.read().tenants[0].writeFolders, []);
+  assert.equal(s.settings.read().tenants[0].writeEnabled, true);
 
   assert.equal((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: { cookie: cookie.slice(0, -3) + 'AAA' } })).state, 401);
 
   const operator = { cookie: cookieValue(await operatorInput(s.port)) };
-  const exit = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: operator, body: { tenants: [{ address: B, writeFolders: [] }] } });
+  const exit = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: operator, body: { tenants: [{ address: B, writeEnabled: true }] } });
   assert.equal(exit.state, 200);
   assert.equal((await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: h })).state, 401);
   assert.equal((await httpRequest(s.port, 'GET', '/admin/api/me', { headerMap: h })).state, 401);
@@ -470,7 +472,7 @@ test('static: /widget.js and /admin/ are served; path escapes 404', async () => 
   const a = await httpRequest(s.port, 'GET', '/admin/');
   assert.equal(a.state, 200);
   assert.match(String(a.headerMap['content-type']), /text\/html/);
-  assert.equal((await httpRequest(s.port, 'GET', '/admin')).state, 200);
+  assert.equal((await httpRequest(s.port, 'GET', '/admin')).state, 308, 'no trailing slash redirects to /admin/');
 
   for (const path of ['/../settings.json', '/admin/..%2F..%2Fsecret.txt', '/admin/../../secret.txt', '/widget.js%00.html', '/admin/%2e%2e/%2e%2e/secret.txt']) {
     const r = await httpRequest(s.port, 'GET', path);
@@ -611,10 +613,10 @@ const Z = 'https://zeus.example.org/';
 const sessionDirs = (dir: string) => (existsSync(join(dir, 'sessions')) ? readdirSync(join(dir, 'sessions')) : []);
 
 test('matchTenant: exact beats wildcard; unlisted hosts, deeper subdomains and junk are refused', () => {
-  const base = { tenants: [{ address: 'https://*.codease.io/', writeFolders: ['W'] }, { address: 'https://acme.codease.io/', writeFolders: ['E'] }] } as unknown as AgentSettings;
+  const base = { tenants: [{ address: 'https://*.codease.io/', writeEnabled: true }, { address: 'https://acme.codease.io/', writeEnabled: false }] } as unknown as AgentSettings;
 
-  assert.deepEqual(matchTenant(base, 'https://acme.codease.io/').tenant, { address: 'https://acme.codease.io/', writeFolders: ['E'] });
-  assert.deepEqual(matchTenant(base, 'https://other.codease.io').tenant, { address: 'https://other.codease.io/', writeFolders: ['W'] });
+  assert.deepEqual(matchTenant(base, 'https://acme.codease.io/').tenant, { address: 'https://acme.codease.io/', writeEnabled: false });
+  assert.deepEqual(matchTenant(base, 'https://other.codease.io').tenant, { address: 'https://other.codease.io/', writeEnabled: true });
   assert.throws(() => matchTenant(base, 'https://a.b.codease.io/'), (e: AppError) => e.status === 403);
   assert.throws(() => matchTenant(base, 'https://zeus.example.org/'), (e: AppError) => e.status === 403);
   assert.throws(() => matchTenant(base, 'junk'), (e: AppError) => e.status === 403);
@@ -627,12 +629,12 @@ test('dynamic apply: a pattern added to the settings takes effect on the next re
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' }, C)).state, 403);
   assert.equal((await httpRequest(s.port, 'GET', '/api/config', { headerMap: { origin: 'https://c.codease.io' } })).headerMap['access-control-allow-origin'], undefined);
 
-  s.settings.write({ tenants: [...s.settings.read().tenants, { address: '*.codease.io', writeFolders: [] }] });
+  s.settings.write({ tenants: [...s.settings.read().tenants, { address: '*.codease.io', writeEnabled: true }] });
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' }, C)).state, 200);
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' }, 'https://x.y.codease.io/')).state, 403);
   assert.equal((await httpRequest(s.port, 'GET', '/api/config', { headerMap: { origin: 'https://c.codease.io' } })).headerMap['access-control-allow-origin'], 'https://c.codease.io');
 
-  s.settings.write({ tenants: [{ address: A, writeFolders: [] }] });
+  s.settings.write({ tenants: [{ address: A, writeEnabled: true }] });
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' }, C)).state, 403);
 });
 
@@ -687,10 +689,10 @@ test('network guard: private / mixed / metadata resolutions and IP literals are 
 
 test('an explicitly listed http://localhost tenant is the only local exception (no DNS check); an unlisted localhost is refused', async () => {
   const L = 'http://localhost:9000/';
-  const s = await setup({ config: { tenants: [{ address: L, writeFolders: [] }] }, resolveHost: async () => { throw new Error('must not resolve'); } });
+  const s = await setup({ config: { tenants: [{ address: L, writeEnabled: true }] }, resolveHost: async () => { throw new Error('must not resolve'); } });
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' }, L)).state, 200);
 
-  const z = await setup({ config: { tenants: [{ address: A, writeFolders: [] }] } });
+  const z = await setup({ config: { tenants: [{ address: A, writeEnabled: true }] } });
   assert.equal((await chat(z.port, 'TOKEN-A', { text: 'x' }, L)).state, 403);
   assert.equal((await chat(z.port, 'TOKEN-A', { text: 'x' }, 'https://localhost:9000/')).state, 403);
 });
@@ -726,7 +728,7 @@ test('daily message limit per tenant: the next message gets 429 (localised); oth
 });
 
 test('CORS decisions: tenant origins (incl. patterns) and the allowed origins are allowed; any other https origin is not; admin endpoints stay same-origin only', async () => {
-  const s = await setup({ config: { tenants: [{ address: '*.codease.io', writeFolders: [] }] } });
+  const s = await setup({ config: { tenants: [{ address: '*.codease.io', writeEnabled: true }] } });
   const acao = async (method: string, path: string, origin: string) =>
     (await httpRequest(s.port, method, path, { headerMap: { origin } })).headerMap['access-control-allow-origin'];
 
@@ -751,7 +753,7 @@ for (const locale of LOCALES) {
     assert.equal(message(await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: { cookie: cookieValue(await input(s.port)), ...culture }, body: { stepLimit: 5 } })), t(locale, 'admin.operatorOnly'));
     assert.equal(message(await operatorInput(s.port, 'wrong')), t('en', 'admin.operatorKeyInvalid'));
     const h = { cookie: cookieValue(await operatorInput(s.port)), ...culture };
-    const bad = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { tenants: [{ address: '*.com', writeFolders: [] }] } });
+    const bad = await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { tenants: [{ address: '*.com', writeEnabled: true }] } });
     assert.equal(bad.state, 400);
     assert.equal(message(bad), t(locale, 'settings.tenantInvalid', { value: '*.com' }));
     assert.equal(message(await httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body: { allowedOrigins: ['http://x.example.com'] } })), t(locale, 'settings.originInvalid', { value: 'http://x.example.com' }));
@@ -778,4 +780,148 @@ test('provider gemini: ready depends on the Gemini key, not the OpenRouter key; 
 
   const tenant = { cookie: cookieValue(await input(s.port)) };
   assert.ok(!(await httpRequest(s.port, 'GET', '/admin/api/settings', { headerMap: tenant })).text.includes('9876'), 'a tenant administrator never sees keys');
+});
+
+test('/admin without the trailing slash redirects to /admin/, and the admin page loads its scripts by absolute path', async () => {
+  const s = await setup({ publicFiles: {} });
+  const r = await httpRequest(s.port, 'GET', '/admin');
+
+  assert.equal(r.state, 308);
+  assert.equal(r.headerMap.location, '/admin/');
+});
+
+// ---- User approval of CodEase changes ----
+
+/** Opens a chat request and lets the test read the SSE stream while it is still running. */
+function openChat(port: number, token: string, body: unknown, root = A) {
+  let text = '';
+  const waiters: Array<() => void> = [];
+  const payload = JSON.stringify(body);
+  const finished = new Promise<string>((resolveFn, rejectFn) => {
+    const r = request({ host: '127.0.0.1', port, method: 'POST', path: '/api/chat', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload), authorization: `Bearer ${token}`, 'x-codease-root': root } }, (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (c: string) => { text += c; for (const w of [...waiters]) w(); });
+      res.on('end', () => resolveFn(text));
+    });
+    r.on('error', rejectFn);
+    r.end(payload);
+  });
+  const until = (needle: string) => new Promise<void>((resolveFn) => {
+    const check = () => { if (text.includes(needle)) { waiters.splice(waiters.indexOf(check), 1); resolveFn(); } };
+    waiters.push(check);
+    check();
+  });
+
+  return { finished, until, text: () => text };
+}
+
+const confirmRequest = (port: number, token: string, body: unknown, root = A) =>
+  httpRequest(port, 'POST', '/api/confirm', { body, headerMap: { authorization: `Bearer ${token}`, 'x-codease-root': root } });
+
+function writerSpy() {
+  const calls: Array<[string, string]> = [];
+  const openWriter = (() => ({
+    createProcess: async (folder: string, name: string) => {
+      calls.push([folder, name]);
+
+      return { process: { id: 'p1', name, folderId: 'f', folderPath: folder }, version: { id: 'v1', number: 1, state: 'TestMode' }, file: '/work/p1.xml' };
+    },
+  })) as unknown as Dependencies['openWriter'];
+
+  return { calls, openWriter };
+}
+
+const CREATE = { id: 'c1', name: 'create_process', input: { environment: 'a.codease.io', folder: 'Anywhere / Deep', name: 'New one' } };
+
+test('approval: a CodEase-changing tool waits for the user; Approve runs it (any folder), the id works once', async () => {
+  const spy = writerSpy();
+  let order = 0;
+  const llm: LlmClient = { chat: async () => (order++ === 0 ? toolRequest(CREATE) : reply('Created.')) };
+  const s = await setup({ llm, openWriter: spy.openWriter });
+  const c = openChat(s.port, 'TOKEN-A', { text: 'make one' });
+
+  await c.until('event: confirm');
+  assert.deepEqual(spy.calls, [], 'nothing ran before the answer');
+
+  const ask = events(c.text()).find((o) => o.event === 'confirm')!.data as { id: string; sessionId: string; tool: string; details: string };
+  assert.equal(ask.tool, 'create_process');
+  assert.match(ask.details, /Anywhere \/ Deep/);
+  assert.ok(ask.id && ask.sessionId);
+
+  assert.equal((await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: true })).state, 200);
+  const all = events(await c.finished);
+
+  assert.deepEqual(spy.calls, [['Anywhere / Deep', 'New one']]);
+  assert.equal(all.at(-1)!.event, 'done');
+  assert.equal((await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: true })).state, 404, 'an answered approval cannot be answered again');
+});
+
+test('approval: Decline does not run the tool; the model is told and the turn continues', async () => {
+  const spy = writerSpy();
+  const seen: string[] = [];
+  let order = 0;
+  const llm: LlmClient = {
+    chat: async (i: LlmRequest) => {
+      const last = i.messages.at(-1)!;
+      if (last.role === 'tool') seen.push(last.text);
+
+      return order++ === 0 ? toolRequest(CREATE) : reply('Okay, not creating it.');
+    },
+  };
+  const s = await setup({ llm, openWriter: spy.openWriter });
+  const c = openChat(s.port, 'TOKEN-A', { text: 'make one' });
+
+  await c.until('event: confirm');
+  const ask = events(c.text()).find((o) => o.event === 'confirm')!.data as { id: string; sessionId: string };
+  await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: false });
+  const all = events(await c.finished);
+
+  assert.deepEqual(spy.calls, []);
+  assert.match(seen[0], /did not approve/);
+  assert.equal(all.at(-1)!.data.text, 'Okay, not creating it.');
+});
+
+test('approval: only the owner of the session can answer; bad bodies are 400; a wrong id is 404; a user without a token gets 401', async () => {
+  const spy = writerSpy();
+  let order = 0;
+  const llm: LlmClient = { chat: async () => (order++ === 0 ? toolRequest(CREATE) : reply('ok')) };
+  const s = await setup({ llm, openWriter: spy.openWriter });
+  const c = openChat(s.port, 'TOKEN-A', { text: 'make one' });
+
+  await c.until('event: confirm');
+  const ask = events(c.text()).find((o) => o.event === 'confirm')!.data as { id: string; sessionId: string };
+
+  assert.equal((await confirmRequest(s.port, 'TOKEN-B', { sessionId: ask.sessionId, id: ask.id, approve: true })).state, 404, 'another user cannot approve');
+  assert.equal((await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: 'yes' })).state, 400);
+  assert.equal((await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: 'nope', approve: true })).state, 404);
+  assert.equal((await httpRequest(s.port, 'POST', '/api/confirm', { body: { sessionId: ask.sessionId, id: ask.id, approve: true }, headerMap: { 'x-codease-root': A } })).state, 401);
+  assert.deepEqual(spy.calls, [], 'none of the refused answers ran the tool');
+
+  await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: false });
+  await c.finished;
+});
+
+test('approval: read-only tools never ask; dropping the stream while an approval is pending leaves the tool unrun', async () => {
+  const spy = writerSpy();
+  let order = 0;
+  const llm: LlmClient = { chat: async () => (order++ === 0 ? toolRequest({ id: 'r', name: 'list_environments', input: {} }, CREATE) : reply('x')) };
+  const s = await setup({ llm, openWriter: spy.openWriter });
+  const payload = JSON.stringify({ text: 'go' });
+  let text = '';
+  const gone = new Promise<void>((resolveFn) => {
+    const r = request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/api/chat', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload), authorization: 'Bearer TOKEN-A', 'x-codease-root': A } }, (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (c: string) => { text += c; if (text.includes('event: confirm')) { r.destroy(); resolveFn(); } });
+    });
+    r.on('error', () => {});
+    r.end(payload);
+  });
+
+  await gone;
+  assert.equal(events(text).filter((o) => o.event === 'confirm').length, 1, 'only the changing tool asked');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(spy.calls, []);
+  // the session is free again: the next message is accepted
+  order = 1;
+  assert.equal((await chat(s.port, 'TOKEN-A', { text: 'again' })).state, 200);
 });

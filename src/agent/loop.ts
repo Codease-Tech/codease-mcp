@@ -6,6 +6,11 @@ import type { ToolCall, LlmClient, Message } from './llm/types.ts';
 /** SSE events of a turn: `status` (a tool is running), `chunk` (streamed model text), `done` (final text). */
 export type AgentEvent = { type: 'status'; text: string } | { type: 'chunk'; text: string } | { type: 'done'; text: string };
 
+/** Tools that change something in CodEase. The user must approve each call before it runs (fail closed: no approver, no run). */
+export const CODEASE_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  'create_process', 'open_version', 'push_process', 'save_process', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action', 'discard_push',
+]);
+
 export interface TurnInput {
   llm: LlmClient;
   system: string;
@@ -19,6 +24,8 @@ export interface TurnInput {
   locale?: Locale;
   signal?: AbortSignal;
   event: (o: AgentEvent) => void;
+  /** Asks the user to approve a CodEase-changing tool call; resolves true only on an explicit approval. */
+  approve?: (call: ToolCall) => Promise<boolean>;
 }
 
 const RESULT_LIMIT = 20_000;
@@ -90,6 +97,12 @@ function throwAbort(signal: AbortSignal, partialHistory?: Message[]): never {
 
 async function runTool(g: TurnInput, call: ToolCall): Promise<{ text: string; error: boolean }> {
   if (call.inputError) return { text: call.inputError, error: true };
+
+  if (CODEASE_WRITE_TOOLS.has(call.name)) {
+    const approved = g.approve ? await g.approve(call).catch(() => false) : false;
+
+    if (!approved) return { text: 'The user did not approve this action (declined, no answer in time, or approval is not available); nothing was done. Do not retry it unless the user asks again.', error: true };
+  }
 
   try {
     return await runInContext(g.context, () => g.tools.call(call.name, call.input));

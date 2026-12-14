@@ -11,6 +11,8 @@ export interface Environment {
   user?: string;
   /** Folders open for writing (a name or a "Parent / Child" path). When empty, writing is off in this environment. */
   writeFolders: string[];
+  /** Web assistant: writing is open in every folder (each write is approved by the user in the chat). `writeFolders` is then unused. */
+  writeAll?: boolean;
 }
 
 /** Root of the config, token and work files. Overridden with CODEASE_MCP_HOME in tests. */
