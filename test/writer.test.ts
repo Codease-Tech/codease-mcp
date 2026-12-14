@@ -44,6 +44,9 @@ interface Options {
   /** Version Id of the work item in getRenderInfo (the folder check uses it). */
   workItemVersion?: string;
   readOnly?: boolean;
+  /** The work item form XML and its data root element name (default: the Expense form). */
+  workItemData?: string;
+  workItemRoot?: string;
 }
 
 function setup(pick: Options = {}) {
@@ -134,8 +137,8 @@ function setup(pick: Options = {}) {
       lockId: 'K1',
       isReadOnly: pick.readOnly === true,
       workItem: { id: 'wi-1', caption: 'Request' },
-      dataRoot: 'Expense',
-      data: { contents: '<form Id="d"><Expense><Title /><Detail><Amount>5</Amount></Detail></Expense></form>' },
+      dataRoot: pick.workItemRoot ?? 'Expense',
+      data: { contents: pick.workItemData ?? '<form Id="d"><Expense><Title /><Detail><Amount>5</Amount></Detail></Expense></form>' },
       actions: [{ id: 'a-save', name: 'Save', requireComment: false }, { id: 'a-red', name: 'Reject', requireComment: true }],
     }),
     'WorkItems/commit': () => [],
@@ -841,4 +844,71 @@ test('writeAll (web assistant): writing is open in every folder, including ones 
   const { writer } = setup({ environment: { ...ENVIRONMENT, writeFolders: [], writeAll: true } });
 
   await assert.doesNotReject(writer.createProcess('Live', 'New'));
+});
+
+// --- Table rows and form inspection ---
+
+const TABLE_FORM = '<form Id="d"><Settings><Company>Acme</Company><LeaveTypes>'
+  + '<LeaveType code="A"><Name>Annual</Name><Code>A</Code><Calc>DCR</Calc></LeaveType>'
+  + '<LeaveType code="S"><Name>Sick</Name><Code>S</Code><Calc /></LeaveType>'
+  + '</LeaveTypes></Settings></form>';
+
+test('workItemAction: rows appends a structural copy of the last row with cleared values, then fields can address rows by [n]', async () => {
+  const { writer, record } = setup({ workItemData: TABLE_FORM, workItemRoot: 'Settings' });
+
+  await writer.workItemAction('wi-1', 'Save', { 'LeaveTypes/LeaveType[3]/Calc': 'DCR' }, undefined, [
+    { path: 'LeaveTypes/LeaveType', values: [{ field: 'Name', value: 'Test' }, { field: 'Code', value: 'T' }] },
+  ]);
+
+  const data = (record.find((c) => c[0] === 'WorkItems' && c[1] === 'commit')![2] as { commitInfo: { data: string } }).commitInfo.data;
+
+  assert.equal(
+    data,
+    '<form Id="d"><Settings><Company>Acme</Company><LeaveTypes>'
+      + '<LeaveType code="A"><Name>Annual</Name><Code>A</Code><Calc>DCR</Calc></LeaveType>'
+      + '<LeaveType code="S"><Name>Sick</Name><Code>S</Code><Calc/></LeaveType>'
+      + '<LeaveType code=""><Name>Test</Name><Code>T</Code><Calc>DCR</Calc></LeaveType>'
+      + '</LeaveTypes></Settings></form>',
+  );
+  assert.deepEqual(audit().map((x) => [x.operation, x.rows]), [['work_item_action', ['LeaveTypes/LeaveType']]]);
+  assert.ok(!JSON.stringify(audit()).includes('Test'), 'values are not audited');
+});
+
+test('workItemAction: rows without an existing row build the row from the given fields; a bad path, unknown row field or missing container is rejected and nothing is committed', async () => {
+  const empty = '<form Id="d"><Settings><LeaveTypes /></Settings></form>';
+  const ok = setup({ workItemData: empty, workItemRoot: 'Settings' });
+
+  await ok.writer.workItemAction('wi-1', 'Save', {}, undefined, [{ path: 'LeaveTypes/LeaveType', values: [{ field: 'Name', value: 'X' }, { field: 'Info/Note', value: 'n' }] }]);
+  const data = (ok.record.find((c) => c[1] === 'commit')![2] as { commitInfo: { data: string } }).commitInfo.data;
+
+  assert.equal(data, '<form Id="d"><Settings><LeaveTypes><LeaveType><Name>X</Name><Info><Note>n</Note></Info></LeaveType></LeaveTypes></Settings></form>');
+
+  for (const [rows, pattern] of [
+    [[{ path: '' }], /needs a path/],
+    [[{ path: 'Nope/Row' }], /container "Nope" is not in the work item data/],
+    [[{ path: 'LeaveTypes/LeaveType', values: [{ field: 'Missing', value: 'x' }] }], /Field "Missing" is not in a "LeaveType" row.*Name, Code, Calc/],
+  ] as const) {
+    const s = setup({ workItemData: TABLE_FORM, workItemRoot: 'Settings' });
+
+    await assert.rejects(s.writer.workItemAction('wi-1', 'Save', {}, undefined, rows as never), pattern);
+    assert.ok(!names(s.record).includes('WorkItems/commit'));
+    assert.ok(names(s.record).includes('Locks/release'));
+  }
+});
+
+test('inspectWorkItem: returns actions and the data XML below the root, releases the lock, writes nothing; folder and disabled checks apply', async () => {
+  const { writer, record } = setup({ workItemData: TABLE_FORM, workItemRoot: 'Settings' });
+  const r = await writer.inspectWorkItem('wi-1');
+
+  assert.equal(r.dataRoot, 'Settings');
+  assert.deepEqual(r.actions, [{ name: 'Save', requireComment: false }, { name: 'Reject', requireComment: true }]);
+  assert.match(r.xml, /^<Settings><Company>Acme<\/Company><LeaveTypes><LeaveType code="A">/);
+  assert.deepEqual(names(record), ['WorkItems/getRenderInfo', 'Locks/release']);
+  assert.equal(audit().length, 0);
+
+  await assert.rejects(setup({ workItemVersion: 'c1' }).writer.inspectWorkItem('wi-1'), /not open for writing/);
+  const off = setup({ environment: { ...ENVIRONMENT, writeFolders: [] } });
+
+  await assert.rejects(off.writer.inspectWorkItem('wi-1'), /Writing is disabled/);
+  assert.equal(off.record.length, 0);
 });

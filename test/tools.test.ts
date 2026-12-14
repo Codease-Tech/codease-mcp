@@ -73,10 +73,10 @@ async function connect(platform: PlatformPort = fakePlatform(), environments: un
   return { client, call, root, opened };
 }
 
-const READ = ['list_environments', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
+const READ = ['list_environments', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
 const WRITE = ['edit_file', 'write_file', 'push_process', 'save_process', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
 
-test('twenty-one tools are listed and no others (15 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
+test('twenty-two tools are listed and no others (16 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
   const find = (name: string) => tools.find((t) => t.name === name);
@@ -342,6 +342,7 @@ function fakeWriter(extra: Partial<WriterPort> = {}): { writer: WriterPort; call
     setTestMode: async (...a) => (callRecord.push(['setTestMode', ...a]), { version: newText }),
     startWorkItem: async (...a) => (callRecord.push(['startWorkItem', ...a]), { process: PROCESSES[0], step: 'Request', versionId: 'v9', testMode: true, workItemId: 'wi-1' }),
     workItemAction: async (...a) => (callRecord.push(['workItemAction', ...a]), { process: PROCESSES[0], workItem: 'Request', action: 'Save', nextWorkItemCount: 0 }),
+    inspectWorkItem: async (...a) => (callRecord.push(['inspectWorkItem', ...a]), { process: PROCESSES[0], workItem: 'Request', readOnly: false, actions: [{ name: 'Save', requireComment: false }, { name: 'Reject', requireComment: true }], dataRoot: 'Expense', xml: '<Expense><Title/></Expense>' }),
     ...extra,
   };
 
@@ -439,7 +440,18 @@ test('save_process and discard_push report the result; a writer error comes back
   const act = await call('work_item_action', { environment: 'metropol', workItem: ' wi-1 ', action: 'Save', fields: { Description: 'E' } });
 
   assert.match(act.text, /action ran.*"Save"/is);
-  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', { Description: 'E' }, undefined]);
+  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', { Description: 'E' }, undefined, []]);
+
+  const withRows = await call('work_item_action', { environment: 'metropol', workItem: 'wi-1', action: 'Save', rows: [{ path: 'Types/Type', values: [{ field: 'Name', value: 'N' }] }] });
+
+  assert.equal(withRows.error, false);
+  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', {}, undefined, [{ path: 'Types/Type', values: [{ field: 'Name', value: 'N' }] }]]);
+
+  const shown = await call('get_work_item', { environment: 'metropol', workItem: 'wi-1' });
+
+  assert.equal(shown.error, false);
+  assert.match(shown.text, /Actions: Save, Reject \(needs a comment\)/);
+  assert.match(shown.text, /<Expense><Title\/><\/Expense>/);
 
   const closed = fakeWriter({ save: async () => { throw new AppError('Writing is off in environment "metropol". To enable it, add "writeFolders" in environments.json.', 403); } });
   const b = await connect(fakePlatform(), EXAMPLE_ENVIRONMENTS, closed.writer);

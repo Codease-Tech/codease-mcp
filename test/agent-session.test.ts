@@ -96,7 +96,7 @@ test('system prompt: role, tool order and core rules; mentions every real tool a
   const real = realToolNames();
   const mentioned = new Set([...prompt.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]));
 
-  assert.equal(real.size, 21);
+  assert.equal(real.size, 22);
   for (const name of mentioned) assert.ok(real.has(name), `prompt mentions an unknown tool: ${name}`);
   for (const name of real) assert.ok(mentioned.has(name), `prompt does not mention tool: ${name}`);
 

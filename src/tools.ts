@@ -13,7 +13,7 @@ import { rootDir, findEnvironment, readEnvironments, readToken } from './config.
 import { savePulledFile, readProvenance } from './workspace.ts';
 import { openConnection } from './connection.ts';
 import type { Platform, Process } from './codease/platform.ts';
-import { validationLine, type Writer } from './codease/writer.ts';
+import { validationLine, type RowAdd, type Writer } from './codease/writer.ts';
 import { AppError } from './errors.ts';
 import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
@@ -22,7 +22,7 @@ import { extractOutline, outlineText } from './outline.ts';
 export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml'>;
 
 /** The part of the writer the write tools use; all checks live in Writer. */
-export type WriterPort = Pick<Writer, 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction'>;
+export type WriterPort = Pick<Writer, 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction' | 'inspectWorkItem'>;
 
 export interface Dependencies {
   /** For tests: when neither is given, a real connection is opened. */
@@ -476,23 +476,58 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
     {
       description:
         'Writes field values to a work item (work item Id) of a process in a folder open for writing and runs the chosen action; same as the platform\'s action button. ' +
-        'fields maps paths relative to the root element to values (e.g. {"Description": "text"}); only fields that exist in the work item data are written. ' +
+        'fields maps paths relative to the root element to values (e.g. {"Description": "text"}; "Lines/Line[2]/Amount" addresses the second row); only fields that exist in the work item data are written. ' +
+        'rows appends new table rows (the platform\'s "Add" button) before the fields are written. Use get_work_item first to see the form data and the action names. ' +
         `The step\'s PostWork script runs and the flow moves on; this cannot be undone. Do not call unless the user explicitly asks. ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         workItem: z.string().describe('Work item Id'),
         action: z.string().describe('Action name or Id (e.g. "Save")'),
         fields: z.record(z.string(), z.string()).optional().describe('Fields to write: path → value'),
+        rows: z
+          .array(
+            z.object({
+              path: z.string().describe('The repeating element that is one table row, relative to the root element (e.g. "LeaveTypes/LeaveType")'),
+              values: z.array(z.object({ field: z.string().describe('Field path relative to the row'), value: z.string() })).optional().describe('Values of the new row'),
+            }),
+          )
+          .optional()
+          .describe('New table rows to append (an "Add" button press): the last existing row is copied structurally and its values are replaced'),
         comment: z.string().optional().describe('Action comment (required for actions that ask for a comment)'),
       },
       annotations: DESTRUCTIVE,
     },
-    tool<{ environment: string; workItem: string; action: string; fields?: Record<string, string>; comment?: string }>(async ({ environment, workItem, action, fields, comment }) => {
-      const result = await open(environment).writer().workItemAction(workItem.trim(), action, fields ?? {}, comment);
+    tool<{ environment: string; workItem: string; action: string; fields?: Record<string, string>; rows?: RowAdd[]; comment?: string }>(async ({ environment, workItem, action, fields, rows, comment }) => {
+      const result = await open(environment).writer().workItemAction(workItem.trim(), action, fields ?? {}, comment, rows ?? []);
 
       return [
         `Action ran: ${result.process.name} · work item "${result.workItem}" · "${result.action}".`,
         ...(result.nextWorkItemCount !== null ? [`Number of next work items opened for this user: ${result.nextWorkItemCount}.`] : []),
+      ].join('\n');
+    }),
+  );
+
+  server.registerTool(
+    'get_work_item',
+    {
+      description:
+        'Shows a work item\'s form: its actions (action names for work_item_action) and the data XML below the root element, so you can see which fields and table rows exist before changing them. ' +
+        'Changes nothing (the edit lock taken to read the form is released at once). Start a work item with start_work_item first. ' + RULES,
+      inputSchema: {
+        environment: z.string().describe('Environment name'),
+        workItem: z.string().describe('Work item Id'),
+      },
+      annotations: READ_ONLY,
+    },
+    tool<{ environment: string; workItem: string }>(async ({ environment, workItem }) => {
+      const r = await open(environment).writer().inspectWorkItem(workItem.trim());
+      const xml = r.xml.length > 15_000 ? `${r.xml.slice(0, 15_000)}… (truncated, ${r.xml.length - 15_000} more characters)` : r.xml;
+
+      return [
+        `${r.process.name} · work item "${r.workItem}"${r.readOnly ? ' · READ-ONLY for this user' : ''}`,
+        `Actions: ${r.actions.map((a) => `${a.name}${a.requireComment ? ' (needs a comment)' : ''}`).join(', ') || '(none)'}`,
+        `Data (below root element "${r.dataRoot}"):`,
+        xml || '(empty)',
       ].join('\n');
     }),
   );

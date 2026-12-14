@@ -1,4 +1,4 @@
-import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, type Document as XDocument, type Element as XElement } from '@xmldom/xmldom';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Environment } from '../config.ts';
@@ -852,6 +852,7 @@ export class Writer {
     action: string,
     fields: Record<string, string> = {},
     comment?: string,
+    rows: RowAdd[] = [],
   ): Promise<{ process: Process; workItem: string; action: string; nextWorkItemCount: number | null }> {
     this.ensureWritable();
     this.ensureCooldown();
@@ -865,7 +866,7 @@ export class Writer {
     let ready: { process: Process; workItemName: string; actionId: string; actionName: string; xml: string };
 
     try {
-      ready = await this.prepareWorkItem(info, action, fields, comment);
+      ready = await this.prepareWorkItem(info, action, fields, comment, rows);
     } catch (e) {
       await releaseLock();
 
@@ -878,9 +879,48 @@ export class Writer {
       commitInfo: { lockId: lockId ?? undefined, workItemId: workItemId, selectedActionId: ready.actionId, data: ready.xml, comments: comment ?? '' },
     });
 
-    this.audit('work_item_action', { processId: ready.process.id, workItemId, action: ready.actionName, fields: Object.keys(fields) });
+    this.audit('work_item_action', { processId: ready.process.id, workItemId, action: ready.actionName, fields: Object.keys(fields), rows: rows.map((r) => r.path) });
 
     return { process: ready.process, workItem: ready.workItemName, action: ready.actionName, nextWorkItemCount: Array.isArray(result) ? result.length : null };
+  }
+
+  /**
+   * Reads a work item's form (actions and the data XML below its root element) so a change can be planned. Opening a work item
+   * takes an edit lock on the server; it is released again right away and nothing is written.
+   */
+  async inspectWorkItem(workItemId: string): Promise<{ process: Process; workItem: string; readOnly: boolean; actions: Array<{ name: string; requireComment: boolean }>; dataRoot: string; xml: string }> {
+    this.ensureWritable();
+
+    const info = (await this.rpc.call<Record<string, unknown> | null>('WorkItems', 'getRenderInfo', { workItemId: workItemId })) ?? {};
+    const lockId = info.lockId ?? null;
+
+    try {
+      const versionId = String(info.processVersionId ?? '');
+
+      if (!versionId) throw new AppError('Work item not found, or the server did not return its process.', 404);
+
+      const { process } = await this.fresh(versionId);
+
+      this.ensureFolderAllowed(process.folderPath);
+
+      const workItemInfo = (info.workItem ?? {}) as Record<string, unknown>;
+      const content = String(((info.data ?? {}) as Record<string, unknown>).contents ?? '');
+      const rootName = String(info.dataRoot ?? '');
+      const doc = new DOMParser().parseFromString(content, 'text/xml');
+      const dataRoot = doc.documentElement && rootName ? childElement(doc.documentElement, rootName) : null;
+      const actions = (Array.isArray(info.actions) ? info.actions : []).map((a) => (a ?? {}) as Record<string, unknown>);
+
+      return {
+        process,
+        workItem: String(workItemInfo.caption ?? workItemInfo.name ?? ''),
+        readOnly: info.isReadOnly === true,
+        actions: actions.map((a) => ({ name: String(a.name ?? ''), requireComment: a.requireComment === true })),
+        dataRoot: rootName,
+        xml: dataRoot ? new XMLSerializer().serializeToString(dataRoot) : '',
+      };
+    } finally {
+      if (lockId) await this.rpc.call('Locks', 'release', { id: lockId }).catch(() => undefined);
+    }
   }
 
   private async prepareWorkItem(
@@ -888,6 +928,7 @@ export class Writer {
     action: string,
     fields: Record<string, string>,
     comment?: string,
+    rows: RowAdd[] = [],
   ): Promise<{ process: Process; workItemName: string; actionId: string; actionName: string; xml: string }> {
     const versionId = String(info.processVersionId ?? '');
 
@@ -920,12 +961,11 @@ export class Writer {
 
     if (!dataRoot) throw new AppError(`Root element "${rootName || '(no root)'}" not found in the work item data.`, 502);
 
-    for (const [path, value] of Object.entries(fields)) {
-      let elem: XElement | null = dataRoot;
+    // New table rows first, so that `fields` paths such as "Lines/Line[2]/Amount" can address them.
+    for (const row of rows) addRow(doc, dataRoot, row);
 
-      for (const chunk of path.split('/').map((p) => p.trim()).filter(Boolean)) {
-        elem = elem ? childElement(elem, chunk) : null;
-      }
+    for (const [path, value] of Object.entries(fields)) {
+      const elem = findPath(dataRoot, path);
 
       if (!elem || elem === dataRoot) throw new AppError(`Field "${path}" is not in the work item data; only fields already in the form are written.`, 400);
 
@@ -937,10 +977,119 @@ export class Writer {
   }
 }
 
-function childElement(parent: XElement, name: string): XElement | null {
+/** A table row to add to a work item's form data: `path` is the repeating element ("Settings/LeaveTypes/LeaveType"), `values` its fields relative to the row. */
+export interface RowAdd {
+  path: string;
+  values?: Array<{ field: string; value: string }>;
+}
+
+/** The `index`-th (1-based) child element of `parent` named `name`. */
+function childElement(parent: XElement, name: string, index = 1): XElement | null {
+  let seen = 0;
+
   for (let n = parent.firstChild; n; n = n.nextSibling) {
-    if (n.nodeType === 1 && (n as XElement).nodeName === name) return n as XElement;
+    if (n.nodeType === 1 && (n as XElement).nodeName === name && ++seen === index) return n as XElement;
   }
 
   return null;
+}
+
+const pathChunks = (path: string): string[] => path.split('/').map((p) => p.trim()).filter(Boolean);
+
+/** "Name" or "Name[2]" (1-based position among same-named siblings). */
+function chunkOf(chunk: string): { name: string; index: number } {
+  const m = /^(.+?)\[(\d+)\]$/.exec(chunk);
+
+  return m ? { name: m[1].trim(), index: Math.max(1, Number(m[2])) } : { name: chunk, index: 1 };
+}
+
+/** Follows a path of element names below `root` ("Lines/Line[2]/Amount"); null when any step is missing. */
+function findPath(root: XElement, path: string): XElement | null {
+  let elem: XElement | null = root;
+
+  for (const chunk of pathChunks(path)) {
+    const { name, index } = chunkOf(chunk);
+
+    elem = elem ? childElement(elem, name, index) : null;
+  }
+
+  return elem;
+}
+
+const childElements = (parent: XElement): XElement[] => {
+  const out: XElement[] = [];
+
+  for (let n = parent.firstChild; n; n = n.nextSibling) if (n.nodeType === 1) out.push(n as XElement);
+
+  return out;
+};
+
+/** Empties a copied row: text of leaf elements and attribute values are cleared; the structure stays. */
+function clearRow(row: XElement): void {
+  for (let i = 0; i < row.attributes.length; i++) row.attributes[i].value = '';
+
+  const children = childElements(row);
+
+  if (children.length === 0) {
+    while (row.firstChild) row.removeChild(row.firstChild);
+
+    return;
+  }
+
+  for (const child of children) clearRow(child);
+}
+
+/**
+ * Appends a row to a repeating element. With an existing sibling the row is a structural copy of the last one (values cleared),
+ * so every field the form expects is present; without one it is built from the given fields. Only here may elements be created.
+ */
+function addRow(doc: XDocument, dataRoot: XElement, row: RowAdd): void {
+  const chunks = pathChunks(row.path ?? '');
+
+  if (chunks.length === 0) throw new AppError('A row needs a path (the repeating element, e.g. "LeaveTypes/LeaveType").', 400);
+
+  const name = chunkOf(chunks[chunks.length - 1]).name;
+  const parentPath = chunks.slice(0, -1).join('/');
+  const parent = parentPath ? findPath(dataRoot, parentPath) : dataRoot;
+
+  if (!parent) throw new AppError(`Cannot add a row to "${row.path}": the container "${parentPath}" is not in the work item data.`, 400);
+
+  const siblings = childElements(parent).filter((e) => e.nodeName === name);
+  const last = siblings[siblings.length - 1];
+  let created: XElement;
+
+  if (last) {
+    created = last.cloneNode(true) as XElement;
+    clearRow(created);
+  } else {
+    created = doc.createElement(name);
+  }
+
+  for (const { field, value } of row.values ?? []) {
+    let target: XElement | null = created;
+
+    for (const chunk of pathChunks(field)) {
+      const { name: part, index } = chunkOf(chunk);
+      let next: XElement | null = target ? childElement(target, part, index) : null;
+
+      if (!next && target && !last) {
+        next = doc.createElement(part);
+        target.appendChild(next);
+      }
+
+      target = next;
+    }
+
+    if (!target || target === created) {
+      const known = childElements(created).map((e) => e.nodeName);
+
+      throw new AppError(`Field "${field}" is not in a "${name}" row.${known.length > 0 ? ` Fields of a row: ${known.join(', ')}.` : ''}`, 400);
+    }
+
+    while (target.firstChild) target.removeChild(target.firstChild);
+    target.appendChild(doc.createTextNode(value));
+  }
+
+  if (last) parent.insertBefore(created, last.nextSibling);
+  else parent.appendChild(created);
 }

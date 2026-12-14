@@ -14,7 +14,7 @@ const CONTEXT = { root: '/tmp/registry-test', environments: [ENVIRONMENT], token
 
 const ALL_TOOLS = [
   'list_environments', 'list_processes', 'list_versions', 'pull_process', 'process_outline', 'create_process', 'open_version', 'push_process',
-  'save_process', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action', 'discard_push',
+  'save_process', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'get_work_item', 'work_item_action', 'discard_push',
   'read_file', 'search_file', 'edit_file', 'write_file', 'environment_capabilities', 'platform_knowledge',
 ];
 
@@ -25,7 +25,7 @@ function collector(): ToolCollector {
   );
 }
 
-test('definitions() returns all 21 tools; read-only/destructive flags are kept', () => {
+test('definitions() returns all 22 tools; read-only/destructive flags are kept', () => {
   const t = collector();
   const definitions = t.definitions();
 

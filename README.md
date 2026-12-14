@@ -200,7 +200,8 @@ claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts
 | `archive_version` | Archives an active or test version. Refuses if the validation log is not empty or the version is Editing. Does not delete. |
 | `set_version_test` | Puts an active or archived version into the test (TestMode) state. Refuses if the validation log is not empty or the version is Editing. |
 | `start_work_item` | Starts a new work item in a process with the current version (same as the platform's start link). Requires `step` if there are several initiator steps. Sends no form data. |
-| `work_item_action` | Writes field values into a work item's form (`fields`: path → value, only existing fields) and runs the chosen action; same as the action button on the platform. |
+| `get_work_item` | Read-only: shows a started work item's actions and the data XML below its root element (the edit lock taken to read it is released at once), so the repeating row elements and fields are visible. |
+| `work_item_action` | Writes field values into a work item's form (`fields`: path → value, only existing fields; `Line[2]` addresses the second row), appends table rows with `rows` (`path` = the repeating element, `values` = `{field, value}` list; the last row is copied structurally with its values cleared, so the form's expected fields exist) and runs the chosen action; same as the "Add new" and action buttons on the platform. |
 | `discard_push` | Discards a pushed, unsaved change from the server. |
 | `environment_capabilities` | Shows per environment: address, login state, and the folders open for writing (or read-only). |
 | `platform_knowledge` | Lists the sections of the CodEase platform knowledge file (SKILL.md) or returns one section. Over stdio it reads `../codease-platform/SKILL.md` (relative to the project); in the chat, `platformKnowledgePath`. |
