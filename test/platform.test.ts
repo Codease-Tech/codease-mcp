@@ -212,3 +212,26 @@ test('clearCache makes the next read go to the server', async () => {
   await p.folders();
   assert.equal(record.filter((k) => k[1] === 'getFolderTree').length, 2);
 });
+
+test('queryData: builds a Query for DataStore/ExecuteQuery (escaped, capped, Referrer = the process version) and returns the platform table', async () => {
+  const { p, record } = setup({ 'DataStore/executeQuery': { columns: [{ name: 'Code' }], rows: [['MT']] } });
+  const result = await p.queryData({ versionId: 'v-1', schema: 'HR', table: 'LeaveTypes', columns: ['Id', 'Code'], where: [{ column: 'Code', value: 'M"T<&' }, { column: 'Name', comparison: 'Contains', value: 'x' }], limit: 5000 });
+
+  assert.deepEqual(result, { columns: [{ name: 'Code' }], rows: [['MT']] });
+
+  const xml = (record.find((k) => k[1] === 'executeQuery')![2] as { queryXml: string }).queryXml;
+
+  assert.match(xml, /MaxLength="200"/);
+  assert.match(xml, /<TargetSchema>HR<\/TargetSchema><TargetTable>LeaveTypes<\/TargetTable><Referrer>processVersion\/v-1<\/Referrer>/);
+  assert.match(xml, /<Columns><Column Name="Id"\/><Column Name="Code"\/><\/Columns>/);
+  assert.match(xml, /<Criteria Name="Code" Comparison="Equals" Condition="And"><Value>M&quot;T&lt;&amp;<\/Value><\/Criteria>/);
+  assert.match(xml, /Comparison="Contains"/);
+});
+
+test('queryData: invalid names and unknown comparisons are rejected before any request', async () => {
+  const { p, record } = setup();
+
+  await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR;DROP', table: 'T', columns: ['A'] }), /not a valid/);
+  await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR', table: 'T', columns: ['A'], where: [{ column: 'A', comparison: 'Like', value: 'x' }] }), /Unknown comparison/);
+  assert.equal(record.length, 0);
+});

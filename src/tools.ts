@@ -19,7 +19,7 @@ import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
 
 /** The part of the platform the tools use; tests pass a fake. */
-export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml'>;
+export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml' | 'queryData'>;
 
 /** The part of the writer the write tools use; all checks live in Writer. */
 export type WriterPort = Pick<Writer, 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction' | 'inspectWorkItem'>;
@@ -444,6 +444,37 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
 
       return `Moved to test: v${s.number} · ${s.state} · ${s.id}.`;
     }),
+  );
+
+  server.registerTool(
+    'query_data',
+    {
+      description:
+        'Reads rows from a data store table (schema + table, e.g. HR.LeaveTypes) with the same query the platform\'s forms use; read-only. ' +
+        'version = a Version Id of a process you may edit (the platform checks your right to it). Use it to see what a form loads from the database ' +
+        '(for example the existing rows of a settings table) before changing it. Returns at most 200 rows. ' + RULES,
+      inputSchema: {
+        environment: z.string().describe('Environment name'),
+        version: z.string().describe('Version Id of a process (see list_versions)'),
+        schema: z.string().describe('Schema name, e.g. "HR"'),
+        table: z.string().describe('Table name, e.g. "LeaveTypes"'),
+        columns: z.array(z.string()).min(1).describe('Column names to return'),
+        where: z
+          .array(z.object({ column: z.string(), comparison: z.string().optional().describe('Equals (default), NotEquals, LessThan, GreaterThan, Contains, StartsWith'), value: z.string() }))
+          .optional()
+          .describe('Conditions, all required (AND)'),
+        limit: z.number().optional().describe('Maximum rows (default 50, at most 200)'),
+      },
+      annotations: READ_ONLY,
+    },
+    tool<{ environment: string; version: string; schema: string; table: string; columns: string[]; where?: Array<{ column: string; comparison?: string; value: string }>; limit?: number }>(
+      async ({ environment, version, schema, table, columns, where, limit }) => {
+        const result = await open(environment).platform.queryData({ versionId: version.trim(), schema, table, columns, where, limit });
+        const text = JSON.stringify(result);
+
+        return text.length > 20_000 ? `${text.slice(0, 20_000)}… (truncated, ${text.length - 20_000} more characters)` : text;
+      },
+    ),
   );
 
   server.registerTool(

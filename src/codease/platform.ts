@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { findEnvironment, readToken } from '../config.ts';
 import { AppError, CodeaseError } from '../errors.ts';
 import { RpcClient, type RpcTransport } from './rpc.ts';
@@ -194,6 +195,37 @@ export class Platform {
   }
 
   /** Finds the process and version info from a version Id (ProcessVersions.get → Processes.get). */
+  /**
+   * Reads rows of a data store table (`DataStore/ExecuteQuery`; the platform runs it as a read: GetData). Referrer names a process
+   * version so the platform can check the user's right to it. Returns the platform's table as it came (columns and rows).
+   */
+  async queryData(q: { versionId: string; schema: string; table: string; columns: string[]; where?: Array<{ column: string; comparison?: string; value: string }>; limit?: number }): Promise<unknown> {
+    const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const name = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+
+    for (const n of [q.schema, q.table, ...q.columns, ...(q.where ?? []).map((w) => w.column)]) {
+      if (!name.test(n)) throw new AppError(`"${n}" is not a valid schema, table or column name.`, 400);
+    }
+
+    const comparisons = new Set(['Equals', 'NotEquals', 'LessThan', 'GreaterThan', 'Contains', 'StartsWith']);
+    const where = (q.where ?? []).map((w) => {
+      const comparison = w.comparison ?? 'Equals';
+
+      if (!comparisons.has(comparison)) throw new AppError(`Unknown comparison "${comparison}"; use one of ${[...comparisons].join(', ')}.`, 400);
+
+      return `<Criteria Name="${esc(w.column)}" Comparison="${comparison}" Condition="And"><Value>${esc(w.value)}</Value></Criteria>`;
+    });
+    const limit = Math.min(Math.max(Math.trunc(q.limit ?? 50), 1), 200);
+    const xml =
+      `<Query Id="${randomUUID()}" MaxLength="${limit}">` +
+      `<Parameters><TargetSchema>${esc(q.schema)}</TargetSchema><TargetTable>${esc(q.table)}</TargetTable><Referrer>processVersion/${esc(q.versionId)}</Referrer></Parameters>` +
+      `<Columns>${q.columns.map((c) => `<Column Name="${esc(c)}"/>`).join('')}</Columns>` +
+      (where.length > 0 ? `<Where>${where.join('')}</Where>` : '') +
+      '</Query>';
+
+    return this.call<unknown>('DataStore', 'executeQuery', { queryXml: xml }, false);
+  }
+
   async findVersion(versionId: string): Promise<{ process: Process; version: Version }> {
     const raw = await this.call<{ processId?: unknown } | null>('ProcessVersions', 'get', { id: versionId }, true);
 

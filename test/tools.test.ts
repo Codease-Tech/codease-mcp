@@ -28,6 +28,7 @@ const VERSIONS = [version('v2', '2.0.0', 'Active'), version('v1', '1.0.0', 'Arch
 
 function fakePlatform(extra: Partial<PlatformPort> = {}): PlatformPort {
   return {
+    queryData: async (q) => ({ columns: q.columns, rows: [['MT']] }),
     folders: async () => FOLDERS,
     processes: async (folderId?: string) => PROCESSES.filter((s) => !folderId || s.folderId === folderId),
     versions: async (processId: string) => {
@@ -73,10 +74,10 @@ async function connect(platform: PlatformPort = fakePlatform(), environments: un
   return { client, call, root, opened };
 }
 
-const READ = ['list_environments', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
+const READ = ['list_environments', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
 const WRITE = ['edit_file', 'write_file', 'push_process', 'save_process', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
 
-test('twenty-two tools are listed and no others (16 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
+test('twenty-three tools are listed and no others (17 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
   const find = (name: string) => tools.find((t) => t.name === name);
@@ -480,4 +481,12 @@ test('write tool responses contain no XML or token; no writer is opened for an u
 
   assert.equal(error, true);
   assert.equal(callRecord.length, before);
+});
+
+test('query_data: passes the arguments to the platform and returns the table as JSON', async () => {
+  const { call } = await connect();
+  const r = await call('query_data', { environment: 'metropol', version: 'v2', schema: 'HR', table: 'LeaveTypes', columns: ['Code'] });
+
+  assert.equal(r.error, false);
+  assert.equal(r.text, '{"columns":["Code"],"rows":[["MT"]]}');
 });
