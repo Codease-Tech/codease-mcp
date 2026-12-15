@@ -9,6 +9,16 @@ export interface GeminiOptions {
   fetchImpl?: typeof fetch;
 }
 
+/**
+ * Thinking effort. Measured on gemini-3.8-flash: 10.6 s with the default (789 thought tokens) against 3.4 s with "low" for the same answer,
+ * and a chat turn is many model steps. Override with CODEASE_MCP_GEMINI_THINKING=high|default (default = leave it to the model).
+ */
+const THINKING = ((): string => {
+  const v = process.env.CODEASE_MCP_GEMINI_THINKING;
+
+  return v === 'high' || v === 'default' || v === 'medium' ? v : 'low';
+})();
+
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 /**
@@ -37,7 +47,7 @@ export class GeminiClient implements LlmClient {
         systemInstruction: { parts: [{ text: request.system }] },
         contents: toContents(request.messages),
         ...(request.tools.length ? { tools: [{ functionDeclarations: declarations.map((d) => ({ name: d.name, description: d.description, parameters: d.parameters })) }] } : {}),
-        ...(request.maxTokens ? { generationConfig: { maxOutputTokens: request.maxTokens } } : {}),
+        ...(request.maxTokens || THINKING !== 'default' ? { generationConfig: { ...(request.maxTokens ? { maxOutputTokens: request.maxTokens } : {}), ...(THINKING !== 'default' ? { thinkingConfig: { thinkingLevel: THINKING } } : {}) } } : {}),
       }),
       signal: options.signal,
     });

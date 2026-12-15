@@ -29,18 +29,32 @@ export interface TurnInput {
 }
 
 const RESULT_LIMIT = 20_000;
+/** Work-folder file tools: shown as one friendly line instead of the tool name. */
+const LOCAL_FILE_TOOLS: ReadonlySet<string> = new Set(['read_file', 'search_file', 'edit_file', 'write_file', 'process_outline']);
 
 /** The model/tool loop after a user message; returns the new full history (the caller's `history` array is not touched; nothing is kept on abort). */
 export async function agentTurn(g: TurnInput): Promise<Message[]> {
   const messages: Message[] = [...g.history, { role: 'user', text: g.text }];
   const definitions = g.tools.definitions();
+  let spoken = false;
 
   for (let step = 1; step <= g.stepLimit; step++) {
     g.signal?.throwIfAborted();
 
+    let stepSpoke = false;
     const response = await g.llm.chat(
       { system: g.system, messages: trimHistory(messages, g.historyLimit), tools: definitions },
-      { signal: g.signal, chunk: (text) => g.event({ type: 'chunk', text }) },
+      {
+        signal: g.signal,
+        chunk: (text) => {
+          // Text of a later model step starts a new paragraph instead of running into the earlier one.
+          if (!stepSpoke && spoken) g.event({ type: 'chunk', text: '\n\n' });
+
+          stepSpoke = true;
+          spoken = true;
+          g.event({ type: 'chunk', text });
+        },
+      },
     );
 
     messages.push({ role: 'assistant', text: response.text, toolCalls: response.toolCalls });
@@ -63,7 +77,7 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
         throwAbort(g.signal, anyRan ? messages : undefined);
       }
 
-      g.event({ type: 'status', text: t(g.locale ?? 'en', 'chat.toolRunning', { tool: call.name }) });
+      g.event({ type: 'status', text: t(g.locale ?? 'en', LOCAL_FILE_TOOLS.has(call.name) ? 'chat.fileWork' : 'chat.toolRunning', { tool: call.name }) });
 
       const result = await runTool(g, call);
 

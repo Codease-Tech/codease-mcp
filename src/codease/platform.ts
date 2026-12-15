@@ -249,7 +249,7 @@ export class Platform {
       `<Query Id="${randomUUID()}" MaxLength="${limit}">` +
       `<Parameters><TargetSchema>${esc(q.schema)}</TargetSchema><TargetTable>${esc(q.table)}</TargetTable><Referrer>processVersion/${esc(q.versionId)}</Referrer></Parameters>` +
       `<Columns>${q.columns.map((c) => `<Column Name="${esc(c)}"/>`).join('')}</Columns>` +
-      (where.length > 0 ? `<Where>${where.join('')}</Where>` : '') +
+      (where.length > 0 ? `<Where><Criteria>${where.join('')}</Criteria></Where>` : '') +
       '</Query>';
 
     return this.call<unknown>('DataStore', 'executeQuery', { queryXml: xml }, false);

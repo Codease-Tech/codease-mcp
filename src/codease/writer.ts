@@ -1056,7 +1056,12 @@ function addRow(doc: XDocument, dataRoot: XElement, row: RowAdd): void {
   const parentPath = chunks.slice(0, -1).join('/');
   const parent = parentPath ? findPath(dataRoot, parentPath) : dataRoot;
 
-  if (!parent) throw new AppError(`Cannot add a row to "${row.path}": the container "${parentPath}" is not in the work item data.`, 400);
+  if (!parent) {
+    throw new AppError(
+      `Cannot add a row to "${row.path}": the container "${parentPath}" is not in the work item data. Add the parent row first (rows path = its repeating element) and put this row's fields inside it as "<child>/<field>" paths (e.g. field "${chunks.slice(Math.max(chunks.length - 2, 0)).join('/')}/<field>").`,
+      400,
+    );
+  }
 
   const siblings = childElements(parent).filter((e) => e.nodeName === name);
   const last = siblings[siblings.length - 1];

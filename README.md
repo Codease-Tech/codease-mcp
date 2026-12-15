@@ -200,6 +200,7 @@ claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts
 | `archive_version` | Archives an active or test version. Refuses if the validation log is not empty or the version is Editing. Does not delete. |
 | `set_version_test` | Puts an active or archived version into the test (TestMode) state. Refuses if the validation log is not empty or the version is Editing. |
 | `start_work_item` | Starts a new work item in a process with the current version (same as the platform's start link). Requires `step` if there are several initiator steps. Sends no form data. |
+| `describe_form` | Read-only: one deterministic digest of a pool (e.g. Settings) of a process version: tasks and actions, every `$Database` call of the PreWork/PostWork scripts (`ImportFromXml` arguments whole), the form's XPath bindings, the data model with repeating rows and `importPlans` (which row element to write, its fields in schema order, child rows). The complete lossless JSON (scripts verbatim, forms, schema types) is written next to the pulled file. |
 | `list_start_steps` | Read-only: the steps that can be started in a process (names are in the process's language; give one to `start_work_item`). |
 | `query_data` | Read-only: reads rows of a data store table (`schema`, `table`, `columns`, `where`, `limit` ≤ 200) through the platform's own `DataStore/executeQuery`, with a Version Id as the referrer so the platform checks the user's right. Shows what forms load from the database client-side (e.g. `HR.LeaveTypes`). |
 | `get_work_item` | Read-only: shows a started work item's actions and the data XML below its root element (the edit lock taken to read it is released at once), so the repeating row elements and fields are visible. |
@@ -302,3 +303,16 @@ For writing (do the first trial in an empty trial folder with a newly created pr
 npm test          # all tests (no network)
 npm run typecheck
 ```
+
+
+## Approval modes (editor chat)
+
+The select next to the message box sets how CodEase-changing calls are handled; the choice is kept in the browser and sent with every message (`approvalMode`):
+
+| Mode | Behaviour |
+|---|---|
+| **Ask for everything** (default) | Every change shows an Approve / Decline card. |
+| **Automatic approval** | Changes run without asking and the chat shows an "approved automatically" line; `activate_version`, `archive_version` and `set_version_test` (which version is live) still ask. |
+| **Full automation** | Everything runs without asking. |
+
+The approval card shows a readable summary (what will run, the fields and new rows) and a **Show raw data** toggle with the call's JSON exactly as the model sent it. The server does not let a tenant administrator switch the modes off. Gemini thinking effort is `low` by default (measured ~3x faster per step); `CODEASE_MCP_GEMINI_THINKING=default|medium|high` changes it.

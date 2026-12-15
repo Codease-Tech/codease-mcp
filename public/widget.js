@@ -83,7 +83,7 @@
     '.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--on-blue)}.btn.primary:hover{background:var(--blue-deep);border-color:var(--blue-deep)}' +
     '.confirm .result{font-size:13px}' +
     '.hero{display:none;text-align:center;font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.01em;padding:0 16px 4px;margin-block:0;background:linear-gradient(90deg,var(--g1) 10%,var(--g2) 50%,var(--g3) 90%);-webkit-background-clip:text;background-clip:text;color:transparent}' +
-    '.composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 8px;margin-bottom:16px;padding:10px 12px 10px 20px;border-radius:28px;background:var(--paper);width:calc(100% - 32px)}' +
+    '.composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:4px 8px;margin-bottom:16px;padding:10px 12px 10px 20px;border-radius:28px;background:var(--paper);width:calc(100% - 32px)}' +
     'textarea{border:0;background:transparent;color:inherit;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:8px 0;min-height:40px;max-height:180px;outline:none}' +
     'textarea::placeholder{color:var(--ink-weak)}' +
     '.send{width:40px;height:40px;border:0;border-radius:50%;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;cursor:pointer}' +
@@ -91,7 +91,14 @@
     '.shell[data-empty="true"] .chat{justify-content:center;gap:20px;padding-bottom:56px}' +
     '.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages{display:none}' +
     '.shell[data-empty="true"] .composer{margin-bottom:0}' +
-    ':focus-visible{outline:2px solid var(--blue);outline-offset:2px}';
+    ':focus-visible{outline:2px solid var(--blue);outline-offset:2px}' +
+    'textarea:focus,textarea:focus-visible{outline:none}' +
+    '.composer:focus-within{box-shadow:inset 0 0 0 1px var(--line)}' +
+    '.mode{align-self:end;height:40px;max-width:150px;border:0;border-radius:999px;background:transparent;color:var(--ink-weak);font:inherit;font-size:13px;font-weight:500;padding:0 8px;cursor:pointer}' +
+    '.mode:hover{background:var(--hover);color:var(--ink)}.mode option{color:#1f1f1f;background:#fff}' +
+    '.confirm .lines{margin:6px 0;padding:0;list-style:none;font-size:14px;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}' +
+    '.confirm .raw-toggle{font:inherit;font-size:13px;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:2px 0;margin:2px 0 6px}' +
+    '.note{align-self:flex-start;font-size:13px;color:var(--ink-weak)}';
 
   function el(name, cls, text) {
     var e = document.createElement(name);
@@ -276,7 +283,25 @@
     push.type = 'submit';
     push.setAttribute('aria-label', text.send);
     push.appendChild(arrowIcon());
+    var mode = document.createElement('select');
+    mode.className = 'mode';
+    mode.setAttribute('aria-label', text.modeLabel);
+    [['ask', text.modeAsk, text.modeAskHint], ['auto', text.modeAuto, text.modeAutoHint], ['full', text.modeFull, text.modeFullHint]].forEach(function (m) {
+      var o = el('option', '', m[1]);
+      o.value = m[0];
+      o.title = m[2];
+      mode.appendChild(o);
+    });
+    var modeKey = 'codease-mcp:approval-mode';
+    var modeStored = null;
+    try { modeStored = localStorage.getItem(modeKey); } catch (e) { /* storage disabled */ }
+    mode.value = modeStored === 'auto' || modeStored === 'full' ? modeStored : 'ask';
+    mode.title = text.modeLabel;
+    mode.addEventListener('change', function () {
+      try { localStorage.setItem(modeKey, mode.value); } catch (e) { /* storage disabled */ }
+    });
     composer.appendChild(input);
+    composer.appendChild(mode);
     composer.appendChild(push);
     chat.appendChild(list);
     chat.appendChild(hero);
@@ -396,8 +421,22 @@
       setEmpty(false);
       var box = el('div', 'confirm');
       box.appendChild(el('b', '', text.confirmTitle));
-      box.appendChild(el('div', '', text.confirmTool.replace('{tool}', data.tool)));
-      box.appendChild(el('pre', '', data.details || ''));
+      box.appendChild(el('div', '', data.title || text.confirmTool.replace('{tool}', data.tool)));
+      if (data.lines && data.lines.length) {
+        var ul = el('ul', 'lines');
+        data.lines.forEach(function (l) { ul.appendChild(el('li', '', l)); });
+        box.appendChild(ul);
+      }
+      var raw = el('pre', '', data.details || '');
+      raw.hidden = true;
+      var rawToggle = el('button', 'raw-toggle', text.showRaw);
+      rawToggle.type = 'button';
+      rawToggle.addEventListener('click', function () {
+        raw.hidden = !raw.hidden;
+        rawToggle.textContent = raw.hidden ? text.showRaw : text.hideRaw;
+      });
+      box.appendChild(rawToggle);
+      box.appendChild(raw);
       var row = el('div', 'row');
       var yes = el('button', 'btn primary', text.approve);
       var no = el('button', 'btn', text.reject);
@@ -441,6 +480,9 @@
         list.appendChild(state.line);
       } else if (event === 'confirm') {
         askConfirm(data);
+      } else if (event === 'auto') {
+        setEmpty(false);
+        list.appendChild(el('div', 'note', text.autoApproved.replace('{title}', data.title || data.tool)));
       } else if (event === 'chunk') {
         state.raw += data.text;
         if (!state.bubble) state.bubble = append('assistant', state.raw);
@@ -510,7 +552,7 @@
         return fetch(base + '/api/chat', {
           method: 'POST',
           headers: requestHeaders(ctx, token),
-          body: JSON.stringify({ text: outgoing, sessionId: sessionId || undefined }),
+          body: JSON.stringify({ text: outgoing, sessionId: sessionId || undefined, approvalMode: mode.value }),
           signal: abortController.signal,
         });
       }).then(function (res) {

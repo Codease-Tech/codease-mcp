@@ -11,6 +11,7 @@ import { AppError, localizedMessage, userError } from '../errors.ts';
 import { cultureOf } from '../codease/culture.ts';
 import { messagesFor, msg, resolveLocale, t, LOCALES, type Locale } from '../i18n/index.ts';
 import { agentTurn, trimHistory, type AgentEvent } from './loop.ts';
+import { approvalCard, autoApproves, parseApprovalMode } from './approval-card.ts';
 import type { Message, ToolCall } from './llm/types.ts';
 import { SettingsStore, tenantEnvironment, type AgentSettings, type Tenant } from './settings.ts';
 import { AdminSessions, LoginLimiter, adminLogin, operatorKeyMatches, verifyUser } from './identity.ts';
@@ -86,7 +87,7 @@ const DETAILS_LIMIT = 1500;
  * Sends a `confirm` event (what the assistant wants to run) and waits until the user answers through POST /api/confirm.
  * Resolves false on a refusal, after 5 minutes without an answer, or when the request is aborted (the user left).
  */
-function askApproval(session: Session, call: ToolCall, write: (event: string, data: unknown) => void, signal: AbortSignal): Promise<boolean> {
+function askApproval(session: Session, call: ToolCall, write: (event: string, data: unknown) => void, signal: AbortSignal, locale: Locale): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const id = randomUUID();
     let timer: NodeJS.Timeout | undefined;
@@ -102,9 +103,9 @@ function askApproval(session: Session, call: ToolCall, write: (event: string, da
     timer = setTimeout(() => finish(false), APPROVAL_TIMEOUT_MS);
     signal.addEventListener('abort', onAbort, { once: true });
 
-    const details = JSON.stringify(call.input, null, 2);
+    const card = approvalCard(call.name, call.input, locale, DETAILS_LIMIT);
 
-    write('confirm', { id, sessionId: session.id, tool: call.name, details: details.length > DETAILS_LIMIT ? `${details.slice(0, DETAILS_LIMIT)}…` : details });
+    write('confirm', { id, sessionId: session.id, tool: call.name, title: card.title, lines: card.lines, details: card.raw });
   });
 }
 
@@ -188,7 +189,8 @@ export function createHttpServer(b: HttpDeps): Server {
     if (!token) throw userError('chat.sessionRequired', {}, 401);
 
     const { tenant } = await admitTenant(config, rootHeader);
-    const body = (await readBody(req)) as { text?: unknown; sessionId?: unknown };
+    const body = (await readBody(req)) as { text?: unknown; sessionId?: unknown; approvalMode?: unknown };
+    const mode = parseApprovalMode(body.approvalMode);
     // The tenant must prove it is a real CodEase (getInfo with the user's token) before any session, directory or record exists.
     const user = await verifyUser(tenantEnvironment(tenant), token, b.fetchImpl);
 
@@ -229,7 +231,7 @@ export function createHttpServer(b: HttpDeps): Server {
     try {
       const newText = await agentTurn({
         llm: (b.makeLlm ?? defaultLlm)(config),
-        system: b.systemPrompt(locale, culture),
+        system: `${b.systemPrompt(locale, culture)}\n\n## This session\n\nConnected CodEase environment: ${tenantEnvironment(tenant).name} (${tenant.address}). Signed in as ${user.name}. Writing is ${tenant.writeEnabled ? 'ON' : 'OFF (read-only)'}. These facts are already known: do not call list_environments or environment_capabilities unless the user asks about them, and pass this environment name to tools.`,
         history: session.history,
         text: body.text,
         tools: collectorFor(session),
@@ -238,7 +240,13 @@ export function createHttpServer(b: HttpDeps): Server {
         historyLimit: config.historyLimit,
         locale,
         signal: controller.signal,
-        approve: (call) => askApproval(session, call, write, controller.signal),
+        approve: (call) => {
+          if (!autoApproves(mode, call.name)) return askApproval(session, call, write, controller.signal, locale);
+
+          write('auto', { tool: call.name, title: approvalCard(call.name, call.input, locale, DETAILS_LIMIT).title });
+
+          return Promise.resolve(true);
+        },
         event: (o: AgentEvent) => {
           if (o.type === 'done') finalText = o.text;
           else write(o.type, { text: o.text });

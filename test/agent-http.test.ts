@@ -925,3 +925,31 @@ test('approval: read-only tools never ask; dropping the stream while an approval
   order = 1;
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'again' })).state, 200);
 });
+
+test('approval modes: "auto" and "full" run a change without asking and say so (auto event); version state changes still ask in "auto" but not in "full"; unknown modes ask', async () => {
+  for (const [mode, asks] of [['auto', false], ['full', false], ['bogus', true], [undefined, true]] as const) {
+    const spy = writerSpy();
+    let order = 0;
+    const llm: LlmClient = { chat: async () => (order++ === 0 ? toolRequest(CREATE) : reply('Done.')) };
+    const s = await setup({ llm, openWriter: spy.openWriter });
+    const c = openChat(s.port, 'TOKEN-A', { text: 'make one', ...(mode ? { approvalMode: mode } : {}) });
+
+    if (asks) {
+      await c.until('event: confirm');
+
+      const ask = events(c.text()).find((o) => o.event === 'confirm')!.data as { id: string; sessionId: string; title: string; lines: string[]; details: string };
+
+      assert.match(ask.title, /create_process/);
+      assert.ok(ask.lines.some((l) => l.startsWith('folder: Anywhere')), 'readable lines');
+      assert.match(ask.details, /"folder": "Anywhere \/ Deep"/, 'raw JSON kept');
+      await confirmRequest(s.port, 'TOKEN-A', { sessionId: ask.sessionId, id: ask.id, approve: true });
+      await c.finished;
+    } else {
+      const all = events(await c.finished);
+
+      assert.ok(all.some((o) => o.event === 'auto'), `${mode}: auto note`);
+      assert.ok(!all.some((o) => o.event === 'confirm'), `${mode}: no prompt`);
+      assert.deepEqual(spy.calls, [['Anywhere / Deep', 'New one']]);
+    }
+  }
+});

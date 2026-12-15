@@ -26,6 +26,21 @@ const PROCESSES: Process[] = [
 const version = (id: string, number: string, state: Version['state']): Version => ({ id, processId: 'p1', number, state, description: 'first', editable: true, lastModified: '2026-11-20', lastModifiedBy: 'Ayşe' });
 const VERSIONS = [version('v2', '2.0.0', 'Active'), version('v1', '1.0.0', 'Archived')];
 
+const FORM_XML = `<ProcessDefinition Version="3" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Pools><Pool Id="pl1" Name="Settings" RootElement="SettingsRoot" DefaultForm="f1">
+    <Tasks><Task Id="t1" Name="Settings" Caption="Settings" IsInitiator="True" Type="Normal">
+      <Actions><Action Id="a1" Name="Save" Caption="Save"/></Actions>
+      <PreWork><Content><![CDATA[$Database.GetData('HR', 'LeaveSettings', 'Id', $SettingsID);]]></Content></PreWork>
+      <PostWork><Content><![CDATA[$Database.ImportFromXml({ "Parameters": { "TargetSchema": "HR", "TargetTable": "LeaveTypes" }, "XPath": "Companies/Company", "Columns": [ { "Name": "Id" } ] });]]></Content></PostWork>
+    </Task></Tasks>
+    <Forms><Form Id="f1" Name="Settings"><Contents><Content XPath="Companies"/></Contents><Script><Content/></Script></Form></Forms>
+  </Pool></Pools>
+  <Schemas><schema xmlns="http://www.w3.org/2001/XMLSchema">
+    <element name="SettingsRoot"><complexType><sequence><element name="Companies"><complexType><sequence><element minOccurs="0" maxOccurs="unbounded" name="Company" type="CompanyType"/></sequence></complexType></element></sequence></complexType></element>
+    <complexType name="CompanyType"><sequence><element name="Id" type="xs:string"/></sequence></complexType>
+  </schema></Schemas>
+</ProcessDefinition>`;
+
 function fakePlatform(extra: Partial<PlatformPort> = {}): PlatformPort {
   return {
     startSteps: async () => [{ name: 'Ayarlar', testMode: true }, { name: 'İzin Talebi', testMode: false }],
@@ -46,7 +61,7 @@ function fakePlatform(extra: Partial<PlatformPort> = {}): PlatformPort {
 
       return { process: PROCESSES[0], version: found };
     },
-    readXml: async () => EXAMPLE_XML,
+    readXml: async (id: string) => (id === 'v2' ? FORM_XML : EXAMPLE_XML),
     ...extra,
   };
 }
@@ -75,10 +90,10 @@ async function connect(platform: PlatformPort = fakePlatform(), environments: un
   return { client, call, root, opened };
 }
 
-const READ = ['list_environments', 'list_start_steps', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
+const READ = ['list_environments', 'describe_form', 'list_start_steps', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
 const WRITE = ['edit_file', 'write_file', 'push_process', 'save_process', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
 
-test('twenty-four tools are listed and no others (18 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
+test('twenty-five tools are listed and no others (19 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
   const find = (name: string) => tools.find((t) => t.name === name);
@@ -490,4 +505,22 @@ test('query_data: passes the arguments to the platform and returns the table as 
 
   assert.equal(r.error, false);
   assert.equal(r.text, '{"columns":["Code"],"rows":[["MT"]]}');
+});
+
+test('describe_form: digest and a full lossless file are produced; a missing pool lists the pools', async () => {
+  const { call } = await connect();
+  const r = await call('describe_form', { environment: 'metropol', version: 'v2', pool: 'Settings' });
+
+  assert.equal(r.error, false);
+  assert.match(r.text, /Full lossless JSON.*\.describe-Settings\.json/);
+  assert.match(r.text, /"rootElement": "SettingsRoot"/);
+  assert.match(r.text, /"table": "LeaveTypes"/);
+  assert.match(r.text, /"repeats": true/);
+  assert.match(r.text, /"importPlans"/);
+  assert.match(r.text, /"rowPath": "Companies\/Company"/);
+
+  const bad = await call('describe_form', { environment: 'metropol', version: 'v2', pool: 'Nope' });
+
+  assert.equal(bad.error, true);
+  assert.match(bad.text, /No pool matches "Nope"\. Pools .*: Settings \(SettingsRoot\)/);
 });

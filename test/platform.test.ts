@@ -224,7 +224,7 @@ test('queryData: builds a Query for DataStore/ExecuteQuery (escaped, capped, Ref
   assert.match(xml, /MaxLength="200"/);
   assert.match(xml, /<TargetSchema>HR<\/TargetSchema><TargetTable>LeaveTypes<\/TargetTable><Referrer>processVersion\/v-1<\/Referrer>/);
   assert.match(xml, /<Columns><Column Name="Id"\/><Column Name="Code"\/><\/Columns>/);
-  assert.match(xml, /<Criteria Name="Code" Comparison="Equals" Condition="And"><Value>M&quot;T&lt;&amp;<\/Value><\/Criteria>/);
+  assert.match(xml, /<Where><Criteria><Criteria Name="Code" Comparison="Equals" Condition="And"><Value>M&quot;T&lt;&amp;<\/Value><\/Criteria><Criteria Name="Name"/);
   assert.match(xml, /Comparison="Contains"/);
 });
 

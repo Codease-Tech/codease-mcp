@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -17,6 +17,7 @@ import { validationLine, type RowAdd, type Writer } from './codease/writer.ts';
 import { AppError } from './errors.ts';
 import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
+import { describeForm } from './describe-form.ts';
 
 /** The part of the platform the tools use; tests pass a fake. */
 export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml' | 'queryData' | 'startSteps'>;
@@ -443,6 +444,42 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       const { version: s } = await open(environment).writer().setTestMode(version.trim());
 
       return `Moved to test: v${s.number} · ${s.state} · ${s.id}.`;
+    }),
+  );
+
+  server.registerTool(
+    'describe_form',
+    {
+      description:
+        'Describes one pool (a startable form such as Settings) of a process version in one call, deterministically and without losing anything: its tasks with actions and script sizes, ' +
+        'every $Database call of the PreWork/PostWork scripts (ImportFromXml arguments whole: target table, XPaths, columns, sub-queries), the form\'s XPath bindings and the data model ' +
+        '(element tree from the XSD with repeating elements and types). The complete lossless JSON (all scripts verbatim, forms, schema types) is written to a file in the work folder; ' +
+        'use search_file/read_file on it only for details the digest does not show. Use it instead of reading the process XML piece by piece. ' + RULES,
+      inputSchema: {
+        environment: z.string().describe('Environment name'),
+        version: z.string().describe('Version Id (see list_versions)'),
+        pool: z.string().optional().describe('Pool name, Id or root element (required when the process has several pools; the error lists them)'),
+      },
+      annotations: READ_ONLY,
+    },
+    tool<{ environment: string; version: string; pool?: string }>(async ({ environment: environmentName, version: versionId, pool }) => {
+      const { environment, platform } = open(environmentName);
+      const { process, version } = await platform.findVersion(versionId.trim());
+      const xml = await platform.readXml(version.id);
+      const { full, digest } = describeForm(xml, pool);
+      const record = savePulledFile(environment, process, version, xml);
+      const poolName = String((digest.pool as { name?: string }).name ?? 'pool').replace(/[^A-Za-z0-9._-]+/g, '_');
+      const fullFile = record.file.replace(/\.xml$/, '') + `.describe-${poolName}.json`;
+
+      writeFileSync(fullFile, JSON.stringify(full, null, 1), { encoding: 'utf8', mode: 0o600 });
+
+      const text = JSON.stringify(digest, null, 1);
+
+      return [
+        `Process: ${process.name} · v${version.number} · ${version.state}`,
+        `Full lossless JSON (scripts verbatim, forms, schema types): ${fullFile}`,
+        text.length > 18_000 ? `${text.slice(0, 18_000)}… (digest truncated; the rest is in the full file)` : text,
+      ].join('\n');
     }),
   );
 
