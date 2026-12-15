@@ -76,9 +76,37 @@
 
   $('settings-provider').addEventListener('change', showProvider);
 
+  var LOGOS = ['light', 'dark'];
+
+  function refreshLogos() {
+    LOGOS.forEach(function (v) { $('logo-' + v + '-preview').src = '/branding/logo-' + v + '?t=' + Date.now(); });
+  }
+
+  function sendLogo(variant, method, body) {
+    return fetch('/admin/api/branding/logo-' + variant, { method: method, body: body, credentials: 'same-origin', headers: { 'x-codease-culture': locale, 'content-type': 'application/octet-stream' } })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (j) {
+          if (!res.ok) throw new Error(j.message || I18n.format(text.requestFailed, { status: res.status }));
+          notice($('logo-notice'), 'ok', text.logoSaved);
+          refreshLogos();
+        });
+      })
+      .catch(function (e) { notice($('logo-notice'), 'error', e.message); });
+  }
+
+  LOGOS.forEach(function (v) {
+    $('logo-' + v + '-file').addEventListener('change', function (e) {
+      var file = e.target.files[0];
+      e.target.value = '';
+      if (file) sendLogo(v, 'PUT', file);
+    });
+    $('logo-' + v + '-reset').addEventListener('click', function () { sendLogo(v, 'DELETE'); });
+  });
+
   function showSettings(s) {
     var operator = s.scope === 'operator';
     $('operator-fields').hidden = !operator;
+    if (operator) refreshLogos();
     $('tenant-fields').hidden = operator;
 
     if (!operator) {

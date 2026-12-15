@@ -19,6 +19,7 @@
   label.check{display:flex;align-items:flex-start;gap:8px} label.check input{width:auto;margin-top:4px;flex:none} label.check span{overflow-wrap:anywhere}
   [hidden]{display:none!important}
 </style>
+<style>.logo-row input[type=file]{width:auto;flex:1;min-width:0}.logo-row button{width:auto}.logo-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}.logo-row>span{min-width:110px}.logo-preview{height:28px;max-width:240px;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid #cfd8e3}.logo-preview.dark{background:#131314}</style>
 </head>
 <body>
 <main>
@@ -86,6 +87,11 @@
     <input id="settings-history-limit" type="number" min="4" max="200">
     <label for="settings-session-minutes" data-i18n="sessionMinutesLabel">Session timeout, minutes (5–1440)</label>
     <input id="settings-session-minutes" type="number" min="5" max="1440">
+    <h2 data-i18n="logoTitle">Logo</h2>
+    <p class="quiet" data-i18n="logoHint">Shown at the top left of the editor. PNG, JPEG, WebP or SVG, at most 1 MB. The dark version is used in the dark theme.</p>
+    <div class="logo-row"><span data-i18n="logoLight">Light theme</span> <img id="logo-light-preview" class="logo-preview" alt="" height="28"> <input id="logo-light-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"> <button id="logo-light-reset" class="secondary" type="button" data-i18n="logoReset">Use the default</button></div>
+    <div class="logo-row"><span data-i18n="logoDark">Dark theme</span> <img id="logo-dark-preview" class="logo-preview dark" alt="" height="28"> <input id="logo-dark-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"> <button id="logo-dark-reset" class="secondary" type="button" data-i18n="logoReset">Use the default</button></div>
+    <div id="logo-notice" class="notice" hidden></div>
     </div>
     <button id="settings-save" type="button" data-i18n="saveButton">Save</button>
     <div id="settings-notice" class="notice" hidden></div>

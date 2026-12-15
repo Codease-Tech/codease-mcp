@@ -41,7 +41,7 @@ test('resolveLocale: cultures reduce to tr/en/de/fi, anything else is English', 
 test('t: fills placeholders, translates msg() parameters, falls back to English', () => {
   assert.equal(t('en', 'chat.sessionLimit', { limit: 5 }), 'You can have at most 5 open chat sessions; you can open a new one when older ones expire.');
   assert.match(t('de', 'settings.intRange', { field: '@field.stepLimit', min: 1, max: 100 }), new RegExp(t('de', 'field.stepLimit')));
-  assert.equal(t('en', 'chat.toolRunning'), '{tool} is running…', 'missing params stay visible');
+  assert.equal(t('en', 'chat.sessionLimit'), 'You can have at most {limit} open chat sessions; you can open a new one when older ones expire.', 'missing params stay visible');
 });
 
 /** A minimal DOM: enough for widget.js to mount and for the test to read back the rendered texts. */

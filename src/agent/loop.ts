@@ -30,6 +30,18 @@ export interface TurnInput {
 
 const RESULT_LIMIT = 20_000;
 /** Work-folder file tools: shown as one friendly line instead of the tool name. */
+/** The friendly status line for a tool (never its internal name). */
+const STATUS_GROUPS: Record<string, 'chat.statusLook' | 'chat.statusFind' | 'chat.statusData' | 'chat.statusChange'> = {
+  list_environments: 'chat.statusLook', environment_capabilities: 'chat.statusLook', platform_knowledge: 'chat.statusLook',
+  list_processes: 'chat.statusFind', list_versions: 'chat.statusFind', list_start_steps: 'chat.statusFind', open_version: 'chat.statusFind',
+  query_data: 'chat.statusData', get_work_item: 'chat.statusData', describe_form: 'chat.statusData', pull_process: 'chat.statusData',
+  create_process: 'chat.statusChange', push_process: 'chat.statusChange', save_process: 'chat.statusChange', activate_version: 'chat.statusChange', archive_version: 'chat.statusChange',
+  set_version_test: 'chat.statusChange', discard_push: 'chat.statusChange', start_work_item: 'chat.statusChange', work_item_action: 'chat.statusChange',
+};
+function statusKey(tool: string): 'chat.fileWork' | 'chat.toolRunning' | 'chat.statusLook' | 'chat.statusFind' | 'chat.statusData' | 'chat.statusChange' {
+  return LOCAL_FILE_TOOLS.has(tool) ? 'chat.fileWork' : STATUS_GROUPS[tool] ?? 'chat.toolRunning';
+}
+
 const LOCAL_FILE_TOOLS: ReadonlySet<string> = new Set(['read_file', 'search_file', 'edit_file', 'write_file', 'process_outline']);
 
 /** The model/tool loop after a user message; returns the new full history (the caller's `history` array is not touched; nothing is kept on abort). */
@@ -77,7 +89,7 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
         throwAbort(g.signal, anyRan ? messages : undefined);
       }
 
-      g.event({ type: 'status', text: t(g.locale ?? 'en', LOCAL_FILE_TOOLS.has(call.name) ? 'chat.fileWork' : 'chat.toolRunning', { tool: call.name }) });
+      g.event({ type: 'status', text: t(g.locale ?? 'en', statusKey(call.name)) });
 
       const result = await runTool(g, call);
 

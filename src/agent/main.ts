@@ -7,6 +7,7 @@ import { createHttpServer } from './http.ts';
 import { AdminSessions, LoginLimiter, loadAdminKey } from './identity.ts';
 import { SessionStore } from './session.ts';
 import { loadSystemPrompt } from './system-prompt.ts';
+import { Branding } from './branding.ts';
 
 /**
  * Environment variables are bootstrap values only, read at startup: PORT, CODEASE_MCP_DATA (and CODEASE_MCP_HOME, see
@@ -45,6 +46,10 @@ function run(): void {
     ...(operatorKey ? { operatorKey } : {}),
     publicDir: fileURLToPath(new URL('../../public/', import.meta.url)),
     persistentDir: join(dataDir, 'records'),
+    branding: new Branding(join(dataDir, 'branding'), {
+      'logo-light': fileURLToPath(new URL('../../public/img/codease-editor-logo.png', import.meta.url)),
+      'logo-dark': fileURLToPath(new URL('../../public/img/codease-editor-logo-dark.png', import.meta.url)),
+    }),
     systemPrompt: (locale, culture) => loadSystemPrompt(settings.read().platformKnowledgePath, locale, culture),
   });
   const cleanupTimer = setInterval(() => sessions.cleanup(), 60_000);

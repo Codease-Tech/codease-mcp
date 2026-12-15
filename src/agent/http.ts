@@ -21,6 +21,7 @@ import type { LlmClient } from './llm/types.ts';
 import { SessionStore, type Session } from './session.ts';
 import { assertSafeTenant, systemResolver, type HostResolver } from './tenant-guard.ts';
 import { DailyMessageCounter } from './daily-limit.ts';
+import { MAX_LOGO_BYTES, VARIANTS, isVariant, type Branding } from './branding.ts';
 
 export interface HttpDeps {
   settings: SettingsStore;
@@ -36,6 +37,8 @@ export interface HttpDeps {
   systemPrompt: (locale: Locale, culture: string | null) => string;
   /** Persistent directory, independent of sessions, for the write audit log and push records (the session directory when absent). */
   persistentDir?: string;
+  /** Logos the operator uploaded in /admin (served at /branding/logo-light and /branding/logo-dark); without it uploads answer 501. */
+  branding?: Branding;
   /** Fake platform/writer for tests; a real CodEase connection is opened when absent. */
   openPlatform?: Dependencies['openPlatform'];
   openWriter?: Dependencies['openWriter'];
@@ -393,6 +396,27 @@ export function createHttpServer(b: HttpDeps): Server {
       return writeJson(res, 200, { name: o.name, tenant: o.tenant, operator: o.operator });
     }
 
+    if (path === '/admin/api/branding' && method === 'GET') {
+      requireAdmin(req);
+
+      return writeJson(res, 200, Object.fromEntries(VARIANTS.map((v) => [v, { custom: b.branding?.isCustom(v) ?? false }])));
+    }
+
+    const logo = /^\/admin\/api\/branding\/([\w-]+)$/.exec(path);
+
+    if (logo && (method === 'PUT' || method === 'DELETE')) {
+      const o = requireAdmin(req);
+
+      if (!o.operator) throw userError('admin.operatorOnly', {}, 403);
+      if (!isVariant(logo[1])) throw userError('error.notFound', {}, 404);
+      if (!b.branding) throw userError('admin.brandingUnavailable', {}, 501);
+
+      if (method === 'DELETE') b.branding.reset(logo[1]);
+      else if (!b.branding.save(logo[1], await readRaw(req, MAX_LOGO_BYTES))) throw userError('admin.logoInvalid', {}, 400);
+
+      return writeJson(res, 200, { custom: b.branding.isCustom(logo[1]) });
+    }
+
     if (path === '/admin/api/settings' && method === 'GET') {
       const o = requireAdmin(req);
 
@@ -430,7 +454,27 @@ export function createHttpServer(b: HttpDeps): Server {
     throw userError('error.notFound', {}, 404);
   };
 
+  const serveLogo = (res: ServerResponse, path: string): boolean => {
+    const name = /^\/branding\/([\w-]+)$/.exec(path)?.[1];
+    const image = name && isVariant(name) ? b.branding?.read(name) : null;
+
+    if (!image) return false;
+
+    res.writeHead(200, {
+      'content-type': image.type,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      'cross-origin-resource-policy': 'cross-origin',
+    });
+    res.end(image.body);
+
+    return true;
+  };
+
   const serveStatic = (res: ServerResponse, path: string): boolean => {
+    if (serveLogo(res, path)) return true;
+
     const i18nPrefixes = I18N_FILES[path];
     let target: string | null = null;
     const adminDir = resolve(b.publicDir, 'admin');
@@ -547,6 +591,23 @@ function checkSameOrigin(req: IncomingMessage): void {
   }
 
   if (host !== req.headers.host) throw userError('error.crossOrigin', {}, 403);
+}
+
+/** The raw request body (an uploaded image); past the limit the request is refused. */
+async function readRaw(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    total += chunk.length;
+
+    if (total > limit * 2) req.destroy();
+    else if (total <= limit) chunks.push(chunk);
+  }
+
+  if (total > limit) throw userError('error.bodyTooLarge', {}, 413);
+
+  return Buffer.concat(chunks);
 }
 
 async function readBody(req: IncomingMessage): Promise<unknown> {

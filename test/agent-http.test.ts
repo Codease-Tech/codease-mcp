@@ -1,3 +1,4 @@
+import { Branding } from '../src/agent/branding.ts';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { request, type Server } from 'node:http';
@@ -33,7 +34,7 @@ const USERS: Record<string, { id: string; name: string; admin: boolean }> = {
 function reply(text: string): LlmResponse { return { text, toolCalls: [], end: 'stop' }; }
 function toolRequest(...c: ToolCall[]): LlmResponse { return { text: '', toolCalls: c, end: 'tool' }; }
 
-async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; openWriter?: Dependencies['openWriter']; publicFiles?: Record<string, string> } = {}) {
+async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; openWriter?: Dependencies['openWriter']; publicFiles?: Record<string, string>; branding?: Branding } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-http-'));
   const settings = new SettingsStore(join(dir, 'settings.json'));
   settings.write({
@@ -63,6 +64,7 @@ async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>;
   }) as unknown as typeof fetch;
   const llm: LlmClient = extra.llm ?? { chat: async () => { state.llmCall++; return reply('Hello'); } };
   const server = createHttpServer({
+    ...(extra.branding ? { branding: extra.branding } : {}),
     settings, sessions, adminSessions: new AdminSessions(Buffer.alloc(32, 1)), limiter: new LoginLimiter(), operatorKey: OPERATOR_KEY,
     resolveHost: extra.resolveHost ?? (async () => ['93.184.216.34']), ...(extra.now ? { now: extra.now } : {}),
     makeLlm: () => llm, fetchImpl, publicDir, systemPrompt: (locale, culture) => { state.prompts.push({ locale, culture }); return `SYSTEM-${locale}`; },
@@ -151,7 +153,7 @@ test('chat SSE: status → chunk → done order; done carries sessionId; the sam
   assert.match(String(r1.headerMap['content-type']), /text\/event-stream/);
   const o1 = events(r1.text);
   assert.deepEqual(o1.map((o) => o.event), ['status', 'chunk', 'chunk', 'done']);
-  assert.match(o1[0].data.text, /list_environments/);
+  assert.equal(o1[0].data.text, 'Checking the environment…', 'a friendly line, not the tool name');
   assert.equal(o1.at(-1)!.data.text, 'Hello');
   const sessionId = o1.at(-1)!.data.sessionId as string;
   assert.match(sessionId, /^[0-9a-f-]{36}$/);
@@ -585,7 +587,7 @@ test('i18n: chat passes the reduced locale and raw culture to the system prompt,
   const status = events(r.text).find((e) => e.event === 'status')!;
 
   assert.deepEqual(s.state.prompts.at(-1), { locale: 'fi', culture: 'fi-FI' });
-  assert.equal(status.data.text, t('fi', 'chat.toolRunning', { tool: 'list_environments' }));
+  assert.equal(status.data.text, t('fi', 'chat.statusLook'));
 
   await chat(s.port, 'TOKEN-B', { text: 'x' }, A, { 'x-codease-culture': 'fr-FR' });
   assert.deepEqual(s.state.prompts.at(-1), { locale: 'en', culture: 'fr-FR' });
@@ -952,4 +954,61 @@ test('approval modes: "auto" and "full" run a change without asking and say so (
       assert.deepEqual(spy.calls, [['Anywhere / Deep', 'New one']]);
     }
   }
+});
+
+// ---- Logos (branding) ----
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-png-body')]);
+
+function rawPut(port: number, path: string, body: Buffer, headerMap: Record<string, string>, method = 'PUT'): Promise<ToolResult> {
+  return new Promise((resolveFn, rejectFn) => {
+    const r = request({ host: '127.0.0.1', port, method, path, headers: { 'content-type': 'application/octet-stream', 'content-length': body.length, ...headerMap } }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => (text += c));
+      res.on('end', () => resolveFn({ state: res.statusCode!, headerMap: res.headers, text }));
+    });
+    r.on('error', rejectFn);
+    r.end(body);
+  });
+}
+
+test('branding: the default logo is public; only the operator uploads or resets one; the type comes from the bytes; a bad file is 400, a big one 413', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'brand-'));
+  const light = join(dir, 'default-light.png');
+  const dark = join(dir, 'default-dark.png');
+  writeFileSync(light, PNG);
+  writeFileSync(dark, PNG);
+  const s = await setup({ branding: new Branding(join(dir, 'custom'), { 'logo-light': light, 'logo-dark': dark }) });
+
+  const first = await httpRequest(s.port, 'GET', '/branding/logo-light');
+  assert.equal(first.state, 200);
+  assert.equal(first.headerMap['content-type'], 'image/png');
+  assert.match(String(first.headerMap['content-security-policy']), /sandbox/);
+  assert.equal((await httpRequest(s.port, 'GET', '/branding/logo-other')).state, 404);
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', PNG, {})).state, 401, 'no login');
+
+  const op = await operatorInput(s.port);
+  const h = { cookie: cookieValue(op) };
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>');
+
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', Buffer.from('hello'), h)).state, 400, 'not an image');
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', Buffer.concat([PNG, Buffer.alloc(1024 * 1024)]), h)).state, 413);
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', svg, h)).state, 200);
+  assert.equal((await httpRequest(s.port, 'GET', '/branding/logo-light')).headerMap['content-type'], 'image/svg+xml');
+  assert.equal((await httpRequest(s.port, 'GET', '/branding/logo-dark')).headerMap['content-type'], 'image/png', 'the other variant keeps its default');
+  assert.deepEqual(JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/branding', { headerMap: h })).text), { 'logo-light': { custom: true }, 'logo-dark': { custom: false } });
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', Buffer.alloc(0), h, 'DELETE')).state, 200);
+  assert.equal((await httpRequest(s.port, 'GET', '/branding/logo-light')).headerMap['content-type'], 'image/png', 'reset: back to the default');
+});
+
+test('branding: a tenant administrator cannot change logos', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'brand-'));
+  const f = join(dir, 'd.png');
+  writeFileSync(f, PNG);
+  const s = await setup({ branding: new Branding(join(dir, 'custom'), { 'logo-light': f, 'logo-dark': f }) });
+  const login = await input(s.port);
+
+  assert.equal(login.state, 200);
+  assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', PNG, { cookie: cookieValue(login) })).state, 403);
 });

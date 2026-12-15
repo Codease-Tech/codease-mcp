@@ -85,15 +85,16 @@ test('tool call → the tool runs inside the context → the result goes back to
   assert.equal(requests[1].messages.at(-1)!.role, 'tool');
 });
 
-test("a 'status' event carries the tool name before every tool call", async () => {
+test("a 'status' event comes before every tool call and never shows the internal tool name", async () => {
   const { llm } = scriptedLlm([toolRequest(call('c1', 'add', { a: 1, b: 1 }), call('c2', 'get_root')), reply('ok')]);
   const { g, events } = input(llm);
   await agentTurn(g);
 
   const states = events.filter((o) => o.type === 'status').map((o) => o.text);
   assert.equal(states.length, 2);
-  assert.match(states[0], /add/);
-  assert.match(states[1], /get_root/);
+  assert.equal(states[0], 'Working…');
+  assert.equal(states[1], 'Working…');
+  assert.ok(states.every((s) => !/add|get_root/.test(s)));
 });
 
 test('a call with inputError, an unknown tool and invalid input become error results without running the tool; the turn goes on', async () => {
