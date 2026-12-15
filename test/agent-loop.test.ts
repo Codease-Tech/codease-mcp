@@ -281,3 +281,17 @@ test('CodEase-changing tools need the approver: no approver or a refusal means t
   const thrown = await run(async () => { throw new Error('boom'); });
   assert.deepEqual(thrown.ran, ['list_processes'], 'an approver error counts as a refusal');
 });
+
+test('after five file reads in one turn the tool result carries a reminder to use describe_form', async () => {
+  const calls = Array.from({ length: 7 }, (_, i) => call(`r${i}`, 'read_file', { n: i }));
+  const { llm } = scriptedLlm([toolRequest(...calls), reply('ok')]);
+  const { g } = input(llm);
+
+  g.tools.registerTool('read_file', { description: 'Reads', inputSchema: { n: z.number() }, annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: 'text', text: 'text' }] }));
+
+  const history = await agentTurn(g);
+  const results = history.filter((m) => m.role === 'tool').map((m) => (m as { text: string }).text);
+
+  assert.equal(results.length, 7);
+  assert.deepEqual(results.map((x) => /describe_form/.test(x)), [false, false, false, false, false, true, true]);
+});

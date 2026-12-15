@@ -42,6 +42,9 @@ function statusKey(tool: string): 'chat.fileWork' | 'chat.toolRunning' | 'chat.s
   return LOCAL_FILE_TOOLS.has(tool) ? 'chat.fileWork' : STATUS_GROUPS[tool] ?? 'chat.toolRunning';
 }
 
+const FILE_READ_TOOLS: ReadonlySet<string> = new Set(['read_file', 'search_file']);
+const FILE_READ_NUDGE_AFTER = 5;
+
 const LOCAL_FILE_TOOLS: ReadonlySet<string> = new Set(['read_file', 'search_file', 'edit_file', 'write_file', 'process_outline']);
 
 /** The model/tool loop after a user message; returns the new full history (the caller's `history` array is not touched; nothing is kept on abort). */
@@ -49,6 +52,7 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
   const messages: Message[] = [...g.history, { role: 'user', text: g.text }];
   const definitions = g.tools.definitions();
   let spoken = false;
+  let fileReads = 0;
 
   for (let step = 1; step <= g.stepLimit; step++) {
     g.signal?.throwIfAborted();
@@ -93,7 +97,12 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
 
       const result = await runTool(g, call);
 
-      if (process.env.CODEASE_MCP_DEBUG) console.error(`[tool] ${call.name} ${result.error ? 'ERROR' : 'ok'}: ${result.text.slice(0, 300).replace(/\s+/g, ' ')}`);
+      if (process.env.CODEASE_MCP_DEBUG) console.error(`[tool] ${call.name} ${result.error ? 'ERROR' : 'ok'}: ${result.text.slice(0, 300).replace(/\s+/g, ' ')}${call.name === 'work_item_action' ? ` <= ${JSON.stringify(call.input).slice(0, 1200)}` : ''}`);
+
+      // Reading the process file piece by piece is slow: after several reads in one turn the result carries a reminder.
+      if (FILE_READ_TOOLS.has(call.name) && ++fileReads > FILE_READ_NUDGE_AFTER) {
+        result.text += '\n\n[Reminder: many file reads in this turn. `describe_form` returns forms, scripts and import plans in one call; if what you need is not there, ask the user instead of searching further.]';
+      }
 
       messages.push({ role: 'tool', callId: call.id, text: truncate(result.text), error: result.error });
       anyRan = true;

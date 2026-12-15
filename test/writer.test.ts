@@ -965,3 +965,23 @@ test('workItemAction: deleteRows with two matching rows is refused (use a more s
   await assert.rejects(s.writer.workItemAction('wi-1', 'Save', {}, undefined, [], [{ path: 'LeaveTypes/LeaveType', where: { field: 'Code', value: 'A' } }]), /2 "LeaveType" rows have Code = "A"/);
   assert.ok(!names(s.record).includes('WorkItems/commit'));
 });
+
+test('workItemAction: a deleted child row inside a parent with an empty Id is refused (it would create an empty parent row)', async () => {
+  const s = setup({ workItemData: '<form Id="d"><Settings><Companies /></Settings></form>', workItemRoot: 'Settings' });
+
+  await assert.rejects(
+    s.writer.workItemAction('wi-1', 'Save', {}, undefined, [{ path: 'Companies/Company', values: [{ field: 'Id', value: '' }, { field: 'Types/Type/Id', value: 't1' }, { field: 'Types/Type/@State', value: 'Deleted' }] }]),
+    /needs its real Id/,
+  );
+  assert.ok(!names(s.record).includes('WorkItems/commit'));
+});
+
+test('workItemAction: a top-level row can be marked deleted with its own "@State" field', async () => {
+  const s = setup({ workItemData: '<form Id="d"><Settings><Companies /></Settings></form>', workItemRoot: 'Settings' });
+
+  await s.writer.workItemAction('wi-1', 'Save', {}, undefined, [{ path: 'Companies/Company', values: [{ field: 'Id', value: 'c9' }, { field: '@State', value: 'Deleted' }] }]);
+
+  const data = (s.record.find((c) => c[1] === 'commit')![2] as { commitInfo: { data: string } }).commitInfo.data;
+
+  assert.equal(data, '<form Id="d"><Settings><Companies><Company State="Deleted"><Id>c9</Id></Company></Companies></Settings></form>');
+});

@@ -1106,6 +1106,15 @@ function addRow(doc: XDocument, dataRoot: XElement, row: RowAdd): void {
     );
   }
 
+  // A child row marked "@State" = "Deleted" inside a new parent row: the parent needs its real key (Id), otherwise the import would create an empty parent row.
+  const values = row.values ?? [];
+  const marksChild = values.some((v) => /\/@State$/.test(v.field.trim()));
+  const parentId = values.find((v) => v.field.trim() === 'Id');
+
+  if (marksChild && parentId && parentId.value.trim() === '') {
+    throw new AppError(`The parent row "${row.path}" needs its real Id (and key fields): copy them from query_data of the parent table. An empty parent would create an empty row.`, 400);
+  }
+
   const siblings = childElements(parent).filter((e) => e.nodeName === name);
   const last = siblings[siblings.length - 1];
   let created: XElement;

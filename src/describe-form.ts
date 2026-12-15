@@ -55,6 +55,26 @@ const descendants = (e: XElement, name: string, out: XElement[] = []): XElement[
 const attr = (e: XElement, name: string): string => e.getAttribute(name) ?? '';
 const fold = (v: string): string => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').toLowerCase().trim();
 
+/** Localization entries of the definition: translated text (folded) → the original texts (folded) it stands for, for task and form names. */
+function translations(root: XElement): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+
+  for (const entry of descendants(root, 'Entry')) {
+    if (!['TaskName', 'FormCaption', 'PoolName'].includes(attr(entry, 'Translation'))) continue;
+
+    const source = textOf(kids(entry, 'Source')[0] ?? entry).trim();
+    const target = textOf(kids(entry, 'Target')[0] ?? entry).trim();
+
+    if (!source || !target) continue;
+
+    const k = fold(target);
+
+    out.set(k, [...(out.get(k) ?? []), fold(source)]);
+  }
+
+  return out;
+}
+
 /** The text of an element's own text/CDATA (scripts live there). */
 const textOf = (e: XElement): string => {
   let s = '';
@@ -246,7 +266,22 @@ function leafPaths(node: ModelNode, prefix = ''): string[] {
   return out;
 }
 
+/** A ready `rows` argument for work_item_action: the parent row, with a child row of each sub-query placed inside it. */
+export interface RowRecipe {
+  /** `rows[].path`. */
+  path: string;
+  /** Where the `<parent …>` values come from: `query_data` on this table (schema.table). */
+  parentTable: string;
+  /** `rows[].values` for ADDING a row, as "field = value": every field in schema order; `<Column>` is to be filled from that column of the table, an empty value is an element that must exist but stays empty. */
+  add: string[];
+  /** The same for DELETING a child row: the parent's key fields (`<parent Column>`: copy from the parent table) + the child's `@State = Deleted`. Use `path` as rows[].path. */
+  deleteChild: Array<{ path: string; values: string[] }>;
+  /** DELETING the parent row itself: its key, `@State = Deleted`, and each sub-query container present but empty (the import fails without it). */
+  deleteParent: string[];
+}
+
 export interface ImportPlan {
+  recipe?: RowRecipe;
   where: string;
   table: string;
   /** The XPath the script imports rows from (relative to the data root) and the field paths a row there has, in schema order. */
@@ -290,7 +325,41 @@ export function importPlans(calls: DbCall[], model: ModelNode | null): ImportPla
       };
     });
 
+    const columns = columnList(arg.Columns);
+    const byXPath = new Map(columns.filter((c) => c.xpath).map((c) => [c.xpath!, c.name]));
+    const parentFields = (rowNode ? leafPaths(rowNode) : []).filter((f) => !subs.some((s) => s.xpath === f));
+    const source = (field: string): string => {
+      const column = byXPath.get(field) ?? columns.find((c) => !c.xpath && c.name === field)?.name;
+
+      return column ? `<${column}>` : '';
+    };
+    const parentValues = parentFields.map((field) => ({ field, value: source(field) ? `<parent ${source(field).slice(1, -1)}>` : '' }));
+    const line = (v: { field: string; value: string }): string => `${v.field} = ${v.value}`;
+    const recipe: RowRecipe | undefined = rowNode
+      ? {
+          path: rowPath,
+          parentTable: `${call.schema ?? ''}.${call.table ?? ''}`,
+          add: [
+            ...parentValues,
+            ...subs.flatMap((s) => (s.rowFields ?? []).map((f) => ({ field: `${s.xpath}/${s.rowElement}/${f}`, value: s.columns.includes(f.split('/')[0]) ? `<${f.split('/')[0]}>` : '' }))),
+          ].map(line),
+          deleteParent: [`${parentFields.includes('Id') ? 'Id' : (parentFields[0] ?? 'Id')} = <parent ${parentFields.includes('Id') ? 'Id' : (parentFields[0] ?? 'Id')}>`, '@State = Deleted', ...subs.map((s) => `${s.xpath} = `)],
+          deleteChild: subs
+            .filter((s) => s.rowElement)
+            .map((s) => ({
+              path: rowPath,
+              values: [
+                ...parentValues.filter((v) => v.value !== ''),
+                { field: `${s.xpath}/${s.rowElement}/Id`, value: '<Id of the row to delete>' },
+                { field: `${s.xpath}/${s.rowElement}/@State`, value: 'Deleted' },
+                ...(s.rowFields ?? []).filter((f) => /^Childs?$/.test(f)).map((f) => ({ field: `${s.xpath}/${s.rowElement}/${f}`, value: '' })),
+              ].map(line),
+            })),
+        }
+      : undefined;
+
     plans.push({
+      ...(recipe ? { recipe } : {}),
       where: call.where,
       table: `${call.schema ?? ''}.${call.table ?? ''}`,
       rowPath,
@@ -330,12 +399,23 @@ export function describeForm(xml: string, which?: string): FormDescription {
 
   const names = pools.map((p) => `${attr(p, 'Name')} (${attr(p, 'RootElement')})`);
   const key = which ? fold(which) : '';
+  const translated = translations(root);
   let pool: XElement | undefined;
 
   if (key) {
-    pool = pools.find((p) => [attr(p, 'Name'), attr(p, 'Id'), attr(p, 'RootElement')].some((v) => fold(v) === key)) ?? pools.find((p) => fold(attr(p, 'Name')).includes(key));
+    const taskNames = (p: XElement): string[] => descendants(p, 'Task').flatMap((t) => [attr(t, 'Name'), attr(t, 'Caption')]);
+    const wanted = [key, ...(translated.get(key) ?? [])]; // a step name as users see it ("Ayarlar") also finds its original name ("Settings")
 
-    if (!pool) throw new AppError(`No pool matches "${which}". Pools (the definition's own names, which can differ from the step names users see): ${names.join(', ')}.`, 404);
+    for (const k of wanted) {
+      pool =
+        pools.find((p) => [attr(p, 'Name'), attr(p, 'Id'), attr(p, 'RootElement')].some((v) => fold(v) === k)) ??
+        pools.find((p) => taskNames(p).some((v) => fold(v) === k)) ??
+        pools.find((p) => fold(attr(p, 'Name')).includes(k));
+
+      if (pool) break;
+    }
+
+    if (!pool) throw new AppError(`No pool matches "${which}". Pools (name, root element; a step name or its translation also works): ${names.join(', ')}.`, 404);
   } else if (pools.length === 1) pool = pools[0];
   else throw new AppError(`The process has several pools; give pool. Pools: ${names.join(', ')}.`, 400);
 
