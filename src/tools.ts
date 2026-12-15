@@ -13,7 +13,7 @@ import { rootDir, findEnvironment, readEnvironments, readToken } from './config.
 import { savePulledFile, readProvenance } from './workspace.ts';
 import { openConnection } from './connection.ts';
 import type { Platform, Process } from './codease/platform.ts';
-import { validationLine, type RowAdd, type Writer } from './codease/writer.ts';
+import { validationLine, type RowAdd, type RowDelete, type Writer } from './codease/writer.ts';
 import { AppError } from './errors.ts';
 import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
@@ -520,7 +520,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
         table: z.string().describe('Table name, e.g. "LeaveTypes"'),
         columns: z.array(z.string()).min(1).describe('Column names to return'),
         where: z
-          .array(z.object({ column: z.string(), comparison: z.string().optional().describe('Equals (default), NotEquals, LessThan, GreaterThan, Contains, StartsWith'), value: z.string() }))
+          .array(z.object({ column: z.string(), comparison: z.string().optional().describe('Equals (default), Different, LessThan, GreaterThan, LessThanOrEqualTo, GreaterThanOrEqualTo, Like (% wildcard), Contains, StartsWith'), value: z.string() }))
           .optional()
           .describe('Conditions, all required (AND)'),
         limit: z.number().optional().describe('Maximum rows (default 50, at most 200)'),
@@ -568,7 +568,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       description:
         'Writes field values to a work item (work item Id) of a process in a folder open for writing and runs the chosen action; same as the platform\'s action button. ' +
         'fields maps paths relative to the root element to values (e.g. {"Description": "text"}; "Lines/Line[2]/Amount" addresses the second row); only fields that exist in the work item data are written. ' +
-        'rows appends new table rows (the platform\'s "Add" button) before the fields are written. Use get_work_item first to see the form data and the action names. ' +
+        'rows appends new table rows (the platform\'s "Add" button) before the fields are written; deleteRows deletes table rows (the "Delete" button; the step\'s save removes them from the database). Use get_work_item first to see the form data and the action names. ' +
         `The step\'s PostWork script runs and the flow moves on; this cannot be undone. Do not call unless the user explicitly asks. ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
@@ -579,17 +579,26 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
           .array(
             z.object({
               path: z.string().describe('The repeating element that is one table row, relative to the root element (e.g. "LeaveTypes/LeaveType")'),
-              values: z.array(z.object({ field: z.string().describe('Field path relative to the row'), value: z.string() })).optional().describe('Values of the new row'),
+              values: z.array(z.object({ field: z.string().describe('Field path relative to the row; a last part "@Name" sets an attribute, e.g. "LeaveTypes/Type/@State" = "Deleted" deletes that nested row'), value: z.string() })).optional().describe('Values of the new row'),
             }),
           )
           .optional()
           .describe('New table rows to append (an "Add" button press): the last existing row is copied structurally and its values are replaced'),
+        deleteRows: z
+          .array(
+            z.object({
+              path: z.string().describe('The repeating element that is one table row (e.g. "Companies/Company/LeaveTypes/Type")'),
+              where: z.object({ field: z.string().describe('Field of the row, e.g. "Code" or "Id"'), value: z.string() }).describe('Picks the row to delete: exactly one row must match'),
+            }),
+          )
+          .optional()
+          .describe('Table rows to delete (a "Delete" button press)'),
         comment: z.string().optional().describe('Action comment (required for actions that ask for a comment)'),
       },
       annotations: DESTRUCTIVE,
     },
-    tool<{ environment: string; workItem: string; action: string; fields?: Record<string, string>; rows?: RowAdd[]; comment?: string }>(async ({ environment, workItem, action, fields, rows, comment }) => {
-      const result = await open(environment).writer().workItemAction(workItem.trim(), action, fields ?? {}, comment, rows ?? []);
+    tool<{ environment: string; workItem: string; action: string; fields?: Record<string, string>; rows?: RowAdd[]; deleteRows?: RowDelete[]; comment?: string }>(async ({ environment, workItem, action, fields, rows, deleteRows, comment }) => {
+      const result = await open(environment).writer().workItemAction(workItem.trim(), action, fields ?? {}, comment, rows ?? [], deleteRows ?? []);
 
       return [
         `Action ran: ${result.process.name} · work item "${result.workItem}" · "${result.action}".`,

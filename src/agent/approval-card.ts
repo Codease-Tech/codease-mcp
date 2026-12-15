@@ -59,6 +59,12 @@ export function approvalCard(tool: string, input: unknown, locale: Locale, rawLi
         lines.push(`   ${str(field)} = ${short(value)}`);
       }
     }
+
+    for (const del of Array.isArray(a.deleteRows) ? a.deleteRows : []) {
+      const d = (del ?? {}) as { path?: unknown; where?: { field?: unknown; value?: unknown } };
+
+      lines.push(t(locale, 'confirm.deleteRow', { path: str(d.path), field: str(d.where?.field), value: short(d.where?.value) }));
+    }
   } else {
     title = t(locale, 'confirm.generic', { tool });
 

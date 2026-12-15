@@ -457,12 +457,12 @@ test('save_process and discard_push report the result; a writer error comes back
   const act = await call('work_item_action', { environment: 'metropol', workItem: ' wi-1 ', action: 'Save', fields: { Description: 'E' } });
 
   assert.match(act.text, /action ran.*"Save"/is);
-  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', { Description: 'E' }, undefined, []]);
+  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', { Description: 'E' }, undefined, [], []]);
 
   const withRows = await call('work_item_action', { environment: 'metropol', workItem: 'wi-1', action: 'Save', rows: [{ path: 'Types/Type', values: [{ field: 'Name', value: 'N' }] }] });
 
   assert.equal(withRows.error, false);
-  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', {}, undefined, [{ path: 'Types/Type', values: [{ field: 'Name', value: 'N' }] }]]);
+  assert.deepEqual(callRecord.at(-1), ['workItemAction', 'wi-1', 'Save', {}, undefined, [{ path: 'Types/Type', values: [{ field: 'Name', value: 'N' }] }], []]);
 
   const shown = await call('get_work_item', { environment: 'metropol', workItem: 'wi-1' });
 

@@ -27,6 +27,7 @@ export const fi: Messages = {
   'confirm.startWorkItem': 'Prosessin {process} vaihe “{step}” käynnistetään',
   'confirm.workItemAction': 'Toiminto “{action}” suoritetaan työkohteelle {workItem}',
   'confirm.newRow': 'Uusi rivi kohteessa {path}:',
+  'confirm.deleteRow': 'Poista rivi kohdasta {path}, jossa {field} = {value}',
   'confirm.generic': '{tool} suoritetaan',
   'widget.showRaw': 'Näytä raakatiedot',
   'widget.hideRaw': 'Piilota raakatiedot',

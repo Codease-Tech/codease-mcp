@@ -236,13 +236,19 @@ export class Platform {
       if (!name.test(n)) throw new AppError(`"${n}" is not a valid schema, table or column name.`, 400);
     }
 
-    const comparisons = new Set(['Equals', 'NotEquals', 'LessThan', 'GreaterThan', 'Contains', 'StartsWith']);
+    // The platform's ComparisonOperator values; the usual names (NotEquals, Contains, StartsWith) are accepted and translated.
+    const comparisons = new Set(['Equals', 'Different', 'LessThan', 'GreaterThan', 'LessThanOrEqualTo', 'GreaterThanOrEqualTo', 'Like']);
     const where = (q.where ?? []).map((w) => {
-      const comparison = w.comparison ?? 'Equals';
+      let comparison = w.comparison ?? 'Equals';
+      let value = w.value;
 
-      if (!comparisons.has(comparison)) throw new AppError(`Unknown comparison "${comparison}"; use one of ${[...comparisons].join(', ')}.`, 400);
+      if (comparison === 'NotEquals') comparison = 'Different';
+      else if (comparison === 'Contains') { comparison = 'Like'; value = `%${value}%`; }
+      else if (comparison === 'StartsWith') { comparison = 'Like'; value = `${value}%`; }
 
-      return `<Criteria Name="${esc(w.column)}" Comparison="${comparison}" Condition="And"><Value>${esc(w.value)}</Value></Criteria>`;
+      if (!comparisons.has(comparison)) throw new AppError(`Unknown comparison "${w.comparison}"; use one of Equals, Different, LessThan, GreaterThan, LessThanOrEqualTo, GreaterThanOrEqualTo, Like (% is the wildcard), Contains, StartsWith.`, 400);
+
+      return `<Criteria Name="${esc(w.column)}" Comparison="${comparison}" Condition="And"><Value>${esc(value)}</Value></Criteria>`;
     });
     const limit = Math.min(Math.max(Math.trunc(q.limit ?? 50), 1), 200);
     const xml =

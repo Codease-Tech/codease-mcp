@@ -30,6 +30,7 @@ export const en = {
   'confirm.startWorkItem': 'Start step “{step}” of process {process}',
   'confirm.workItemAction': 'Run action “{action}” on work item {workItem}',
   'confirm.newRow': 'New row in {path}:',
+  'confirm.deleteRow': 'Delete the row in {path} where {field} = {value}',
   'confirm.generic': 'Run {tool}',
   'widget.showRaw': 'Show raw data',
   'widget.hideRaw': 'Hide raw data',

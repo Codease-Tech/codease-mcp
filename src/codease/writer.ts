@@ -856,6 +856,7 @@ export class Writer {
     fields: Record<string, string> = {},
     comment?: string,
     rows: RowAdd[] = [],
+    deleteRows: RowDelete[] = [],
   ): Promise<{ process: Process; workItem: string; action: string; nextWorkItemCount: number | null }> {
     this.ensureWritable();
     this.ensureCooldown();
@@ -869,7 +870,7 @@ export class Writer {
     let ready: { process: Process; workItemName: string; actionId: string; actionName: string; xml: string };
 
     try {
-      ready = await this.prepareWorkItem(info, action, fields, comment, rows);
+      ready = await this.prepareWorkItem(info, action, fields, comment, rows, deleteRows);
     } catch (e) {
       await releaseLock();
 
@@ -882,7 +883,7 @@ export class Writer {
       commitInfo: { lockId: lockId ?? undefined, workItemId: workItemId, selectedActionId: ready.actionId, data: ready.xml, comments: comment ?? '' },
     });
 
-    this.audit('work_item_action', { processId: ready.process.id, workItemId, action: ready.actionName, fields: Object.keys(fields), rows: rows.map((r) => r.path) });
+    this.audit('work_item_action', { processId: ready.process.id, workItemId, action: ready.actionName, fields: Object.keys(fields), rows: rows.map((r) => r.path), deletedRows: deleteRows.map((r) => `${r.path} where ${r.where.field}=${r.where.value}`) });
 
     return { process: ready.process, workItem: ready.workItemName, action: ready.actionName, nextWorkItemCount: Array.isArray(result) ? result.length : null };
   }
@@ -933,6 +934,7 @@ export class Writer {
     fields: Record<string, string>,
     comment?: string,
     rows: RowAdd[] = [],
+    deleteRows: RowDelete[] = [],
   ): Promise<{ process: Process; workItemName: string; actionId: string; actionName: string; xml: string }> {
     const versionId = String(info.processVersionId ?? '');
 
@@ -967,6 +969,7 @@ export class Writer {
 
     // New table rows first, so that `fields` paths such as "Lines/Line[2]/Amount" can address them.
     for (const row of rows) addRow(doc, dataRoot, row);
+    for (const row of deleteRows) markRowDeleted(dataRoot, row);
 
     for (const [path, value] of Object.entries(fields)) {
       const elem = findPath(dataRoot, path);
@@ -985,6 +988,46 @@ export class Writer {
 export interface RowAdd {
   path: string;
   values?: Array<{ field: string; value: string }>;
+}
+
+/** A table row to delete: the platform's "Delete" button marks the row `State="Deleted"` and the step's import removes it from the database. */
+export interface RowDelete {
+  /** The repeating element that is one table row, relative to the root element (e.g. "Companies/Company/LeaveTypes/Type"). */
+  path: string;
+  /** Picks the row: the field (relative to the row, e.g. "Code") whose text equals `value` (case- and accent-insensitive). */
+  where: { field: string; value: string };
+}
+
+const fold = (v: string): string => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase().trim();
+
+/** Marks the one row that matches as deleted (State="Deleted"); no match or several matches is an error that says what was found. */
+function markRowDeleted(dataRoot: XElement, row: RowDelete): void {
+  const chunks = pathChunks(row.path ?? '');
+
+  if (chunks.length === 0 || !row.where?.field) throw new AppError('A row to delete needs a path (the repeating element) and where.field / where.value.', 400);
+
+  const name = chunkOf(chunks[chunks.length - 1]).name;
+  const parentPath = chunks.slice(0, -1).join('/');
+  const parent = parentPath ? findPath(dataRoot, parentPath) : dataRoot;
+
+  if (!parent) throw new AppError(`Cannot delete from "${row.path}": the container "${parentPath}" is not in the work item data.`, 400);
+
+  const candidates = childElements(parent).filter((e) => e.nodeName === name && e.getAttribute('State') !== 'Deleted');
+  const valueOf = (e: XElement): string | null => findPath(e, row.where.field)?.textContent ?? null;
+  const hits = candidates.filter((e) => valueOf(e) !== null && fold(valueOf(e)!) === fold(row.where.value));
+
+  if (hits.length !== 1) {
+    const sample = candidates.slice(0, 12).map((e) => valueOf(e) ?? '?').join(', ');
+
+    throw new AppError(
+      hits.length === 0
+        ? `No "${name}" row has ${row.where.field} = "${row.where.value}". Rows in the form (${row.where.field}): ${sample || '(none)'}. The form may not list every database row; use get_work_item.`
+        : `${hits.length} "${name}" rows have ${row.where.field} = "${row.where.value}"; use a more specific field (such as Id).`,
+      400,
+    );
+  }
+
+  hits[0].setAttribute('State', 'Deleted');
 }
 
 /** The `index`-th (1-based) child element of `parent` named `name`. */
@@ -1076,8 +1119,11 @@ function addRow(doc: XDocument, dataRoot: XElement, row: RowAdd): void {
 
   for (const { field, value } of row.values ?? []) {
     let target: XElement | null = created;
+    const chunks = pathChunks(field);
+    // A last chunk "@State" sets an attribute of the element before it (e.g. "LeaveTypes/Type/@State" = "Deleted": the row is deleted when the step saves).
+    const attribute = chunks.length > 0 && chunks[chunks.length - 1].startsWith('@') ? chunks.pop()!.slice(1) : null;
 
-    for (const chunk of pathChunks(field)) {
+    for (const chunk of chunks) {
       const { name: part, index } = chunkOf(chunk);
       let next: XElement | null = target ? childElement(target, part, index) : null;
 
@@ -1087,6 +1133,13 @@ function addRow(doc: XDocument, dataRoot: XElement, row: RowAdd): void {
       }
 
       target = next;
+    }
+
+    if (attribute && target) {
+      if (!/^[A-Za-z][\w.-]*$/.test(attribute)) throw new AppError(`"${attribute}" is not a valid attribute name.`, 400);
+
+      target.setAttribute(attribute, value);
+      continue;
     }
 
     if (!target || target === created) {

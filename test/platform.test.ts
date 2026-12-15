@@ -225,14 +225,14 @@ test('queryData: builds a Query for DataStore/ExecuteQuery (escaped, capped, Ref
   assert.match(xml, /<TargetSchema>HR<\/TargetSchema><TargetTable>LeaveTypes<\/TargetTable><Referrer>processVersion\/v-1<\/Referrer>/);
   assert.match(xml, /<Columns><Column Name="Id"\/><Column Name="Code"\/><\/Columns>/);
   assert.match(xml, /<Where><Criteria><Criteria Name="Code" Comparison="Equals" Condition="And"><Value>M&quot;T&lt;&amp;<\/Value><\/Criteria><Criteria Name="Name"/);
-  assert.match(xml, /Comparison="Contains"/);
+  assert.match(xml, /Comparison="Like"[^>]*><Value>%x%<\/Value>/);
 });
 
 test('queryData: invalid names and unknown comparisons are rejected before any request', async () => {
   const { p, record } = setup();
 
   await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR;DROP', table: 'T', columns: ['A'] }), /not a valid/);
-  await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR', table: 'T', columns: ['A'], where: [{ column: 'A', comparison: 'Like', value: 'x' }] }), /Unknown comparison/);
+  await assert.rejects(p.queryData({ versionId: 'v', schema: 'HR', table: 'T', columns: ['A'], where: [{ column: 'A', comparison: 'Near', value: 'x' }] }), /Unknown comparison/);
   assert.equal(record.length, 0);
 });
 

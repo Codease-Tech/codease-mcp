@@ -27,6 +27,7 @@ export const de: Messages = {
   'confirm.startWorkItem': 'Schritt „{step}“ des Prozesses {process} wird gestartet',
   'confirm.workItemAction': 'Aktion „{action}“ auf Arbeitselement {workItem} wird ausgeführt',
   'confirm.newRow': 'Neue Zeile in {path}:',
+  'confirm.deleteRow': 'Zeile in {path} löschen, wo {field} = {value}',
   'confirm.generic': '{tool} wird ausgeführt',
   'widget.showRaw': 'Rohdaten anzeigen',
   'widget.hideRaw': 'Rohdaten ausblenden',

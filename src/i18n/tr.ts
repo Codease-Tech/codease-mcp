@@ -27,6 +27,7 @@ export const tr: Messages = {
   'confirm.startWorkItem': '{process} sürecinin “{step}” adımı başlatılacak',
   'confirm.workItemAction': '{workItem} iş kaydında “{action}” aksiyonu çalıştırılacak',
   'confirm.newRow': '{path} altında yeni satır:',
+  'confirm.deleteRow': '{path} altındaki satırı sil: {field} = {value}',
   'confirm.generic': '{tool} çalıştırılacak',
   'widget.showRaw': 'Ham veriyi göster',
   'widget.hideRaw': 'Ham veriyi gizle',

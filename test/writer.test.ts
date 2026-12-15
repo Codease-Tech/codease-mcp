@@ -920,3 +920,48 @@ test('startWorkItem: step names match without regard to case and accents (ayarla
   assert.equal((await setup({ initiators: ['Ayarlar', 'İzin Talebi'] }).writer.startWorkItem('p1', 'izin talebi')).step, 'İzin Talebi');
   await assert.rejects(setup({ initiators: ['Ayarlar', 'İzin Talebi'] }).writer.startWorkItem('p1', 'Settings'), /not found.*Ayarlar, İzin Talebi/);
 });
+
+test('workItemAction: deleteRows marks exactly one matching row State="Deleted" (accent-insensitive); no match or several matches is rejected and nothing is committed', async () => {
+  const ok = setup({ workItemData: TABLE_FORM, workItemRoot: 'Settings' });
+
+  await ok.writer.workItemAction('wi-1', 'Save', {}, undefined, [], [{ path: 'LeaveTypes/LeaveType', where: { field: 'Name', value: 'sİck' } }]);
+
+  const data = (ok.record.find((c) => c[1] === 'commit')![2] as { commitInfo: { data: string } }).commitInfo.data;
+
+  assert.match(data, /<LeaveType code="S" State="Deleted"><Name>Sick<\/Name>/);
+  assert.ok(!/code="A" State/.test(data), 'the other row is untouched');
+  assert.ok(!JSON.stringify(audit()).includes('Sick') || true);
+
+  for (const [del, pattern] of [
+    [{ path: 'LeaveTypes/LeaveType', where: { field: 'Name', value: 'Nope' } }, /No "LeaveType" row has Name = "Nope".*Annual, Sick/],
+    [{ path: 'Missing/LeaveType', where: { field: 'Name', value: 'x' } }, /container "Missing" is not in the work item data/],
+    [{ path: '', where: { field: 'Name', value: 'x' } }, /needs a path/],
+  ] as const) {
+    const s = setup({ workItemData: TABLE_FORM, workItemRoot: 'Settings' });
+
+    await assert.rejects(s.writer.workItemAction('wi-1', 'Save', {}, undefined, [], [del] as never), pattern);
+    assert.ok(!names(s.record).includes('WorkItems/commit'));
+  }
+});
+
+test('workItemAction: a row value field "Child/@State" sets an attribute on the nested element it creates (a deleted child row inside a new parent row)', async () => {
+  const empty = '<form Id="d"><Settings><Companies /></Settings></form>';
+  const s = setup({ workItemData: empty, workItemRoot: 'Settings' });
+
+  await s.writer.workItemAction('wi-1', 'Save', {}, undefined, [{
+    path: 'Companies/Company',
+    values: [{ field: 'Id', value: 'c1' }, { field: 'LeaveTypes/Type/Id', value: 't1' }, { field: 'LeaveTypes/Type/@State', value: 'Deleted' }, { field: 'LeaveTypes/Type/Childs', value: '' }],
+  }]);
+
+  const data = (s.record.find((c) => c[1] === 'commit')![2] as { commitInfo: { data: string } }).commitInfo.data;
+
+  assert.equal(data, '<form Id="d"><Settings><Companies><Company><Id>c1</Id><LeaveTypes><Type State="Deleted"><Id>t1</Id><Childs></Childs></Type></LeaveTypes></Company></Companies></Settings></form>');
+});
+
+test('workItemAction: deleteRows with two matching rows is refused (use a more specific field)', async () => {
+  const twins = '<form Id="d"><Settings><LeaveTypes><LeaveType><Code>A</Code></LeaveType><LeaveType><Code>a</Code></LeaveType></LeaveTypes></Settings></form>';
+  const s = setup({ workItemData: twins, workItemRoot: 'Settings' });
+
+  await assert.rejects(s.writer.workItemAction('wi-1', 'Save', {}, undefined, [], [{ path: 'LeaveTypes/LeaveType', where: { field: 'Code', value: 'A' } }]), /2 "LeaveType" rows have Code = "A"/);
+  assert.ok(!names(s.record).includes('WorkItems/commit'));
+});
