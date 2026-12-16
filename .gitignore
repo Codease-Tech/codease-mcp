@@ -1,5 +1,4 @@
+node_modules/
 .claude/
 .env*
 *.log
-dist
-node_modules/

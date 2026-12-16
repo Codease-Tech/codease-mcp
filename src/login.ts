@@ -1,6 +1,4 @@
-#!/usr/bin/env node
 import { createInterface } from 'node:readline/promises';
-import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { findEnvironment, deleteToken, writeToken } from './config.ts';
 import { loginWithPassword } from './codease/auth.ts';
@@ -82,7 +80,7 @@ async function main(argv: string[]): Promise<void> {
   process.stderr.write(`Login successful. The session for "${environment.name}" is valid for 30 days.\n`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch((e: unknown) => {
     process.stderr.write(`Error: ${e instanceof AppError ? e.message : 'Login failed.'}\n`);
     process.exitCode = 1;

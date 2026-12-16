@@ -52,7 +52,7 @@ export function registerInfoTools(target: ToolRegistrar): void {
       annotations: READ_ONLY,
     },
     tool<{ section?: string }>(({ section }) => {
-      const path = getContext()?.knowledgePath ?? (process.env.CODEASE_MCP_KNOWLEDGE || DEFAULT_KNOWLEDGE_PATH);
+      const path = getContext()?.knowledgePath ?? DEFAULT_KNOWLEDGE_PATH;
       const text = readKnowledge(path);
 
       if (text === null) throw new AppError(`The platform knowledge file was not found (${resolveKnowledgePath(path)}).`, 404);
