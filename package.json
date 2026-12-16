@@ -1,15 +1,39 @@
 {
-  "name": "codease-mcp",
+  "name": "@codease/mcp",
   "version": "0.1.0",
-  "private": true,
+  "description": "MCP server for reading CodEase processes and, in permitted test folders, editing them",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "codease",
+    "claude"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Codease-Tech/codease-mcp.git"
+  },
   "type": "module",
-  "description": "MCP server and web assistant backend for reading and editing CodEase processes",
+  "bin": {
+    "codease-mcp": "dist/server.js",
+    "codease-mcp-login": "dist/login.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "server": "tsx src/server.ts",
     "login": "tsx src/login.ts",
-    "agent": "tsx src/agent/main.ts"
+    "agent": "tsx src/agent/main.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/server.js dist/login.js",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "engines": {
     "node": ">=22"
@@ -17,11 +41,11 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@xmldom/xmldom": "^0.9.12",
-    "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "tsx": "^4.23.15"
   }
 }
