@@ -396,11 +396,11 @@ function typeOf(f: FieldSpec): FieldType {
 
 /** What each part of a spec may contain. Anything else would be ignored without a word, so it is reported. */
 const KEYS: Record<string, string[]> = {
-  spec: ['pools', 'reports', 'translations'],
-  pool: ['name', 'rootElement', 'administrative', 'settings', 'roles', 'sections', 'fields', 'steps', 'rowFields'],
+  spec: ['pools', 'reports', 'translations', 'libraries', 'screens', 'patches'],
+  pool: ['name', 'rootElement', 'administrative', 'settings', 'roles', 'sections', 'fields', 'steps', 'rowFields', 'formScript'],
   role: ['name', 'caption', 'personField', 'fromSetting', 'peopleField', 'fallbackFromSetting', 'script'],
   section: ['title', 'fields'],
-  field: ['name', 'label', 'type', 'required', 'options', 'optionsFrom', 'columns', 'row', 'width', 'hint', 'decimals', 'text', 'showIf', 'maxLength', 'inputType', 'invalidIf', 'lookupKey', 'addLabel', 'rowExtras'],
+  field: ['name', 'label', 'type', 'required', 'options', 'optionsFrom', 'columns', 'row', 'width', 'hint', 'decimals', 'text', 'showIf', 'maxLength', 'inputType', 'invalidIf', 'lookupKey', 'addLabel', 'rowExtras', 'xml', 'schema'],
   step: ['name', 'initiator', 'role', 'instructions', 'readOnly', 'hidden', 'preWork', 'postWork', 'actions', 'forEach'],
   action: ['name', 'caption', 'goto', 'gotoAll', 'validate', 'style', 'requireComment', 'confirm', 'condition', 'routes'],
   report: ['name', 'rootElement', 'source', 'columns', 'where', 'summaries'],
