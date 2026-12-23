@@ -63,3 +63,9 @@ test('spec changes: list members by name, translations by text, removal, append'
   assert.deepEqual(s.pools[0].fields?.map((f) => f.name), ['Title', 'Note']);
   assert.throws(() => changeSpec(spec() as never, [{ at: ['pools', 'X', 'name'], set: 'a' }]), /"X" is not in the list \(Job, Job Settings\)/);
 });
+
+test('tool schemas: no list of types and no union, which Gemini refuses', async () => {
+  const { chatToolCollector } = await import('../src/agent/http.ts');
+
+  for (const t of chatToolCollector().definitions()) assert.doesNotMatch(JSON.stringify(t.schema), /"type":\[|"anyOf"|"oneOf"/, t.name);
+});
