@@ -33,6 +33,183 @@ You write the complete process XML yourself, the way the references and the real
 - Localization of a new file: only `<Localization><Languages><Language Id="{{id:lang tr}}" Name="tr"><Entries><Entry><Source>Send</Source><Target>Gönder</Target></Entry>…</Entries></Language></Languages></Localization>`, one entry per visible text; `check_process` adds the rest.
 - `check_process` reports all problems at once. Correct them with `edit_file`, never by writing the file again.
 
+A small complete process, as the platform accepts it. Copy these shapes (section → `RowContent Type="Field"` with its `Label` → `Columns` → `Column` → `Controls` → control; the label never sits inside the control):
+
+```xml
+<ProcessDefinition Version="4" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+ <Namespaces>
+  <Namespace Prefix="forms" NamespaceURI="http://schemas.codease.io/forms" SchemaLocation="http://schemas.codease.io/forms" />
+ </Namespaces>
+ <Pools>
+  <Pool Id="{{id:pool Sample Request}}" Name="Sample Request" RootElement="SampleRequest" DefaultForm="{{id:form Sample Request}}" IsAdministrative="False" IsAnonymouslyAccessible="False">
+   <Tasks>
+    <Task Id="{{id:task Request Entry}}" Name="Request Entry" Caption="Request Entry" IsInitiator="True" ExecuteDelayed="False" Type="Normal" Module="None" Duration="00:00:00" MaxIdleTime="00:00:00">
+     <Actions>
+      <Action Id="{{id:action Send}}" Name="Send" Caption="Send" Hidden="False" Follow="False" Order="0" ShowCommentBox="False" RequireComment="False" ValidationGroup="submit" Color="#FFFFFF" BackgroundColor="#546E7A">
+       <Routes>
+        <Route Id="{{id:route 1}}" Target="{{id:task Approval}}">
+        </Route>
+       </Routes>
+      </Action>
+     </Actions>
+     <Configurations>
+      <User DeadlineNotify="True" AllowDefaultPrint="True" IsHidden="False">
+       <FormSections>
+        <FormSection Name="Details" State="Default" />
+       </FormSections>
+      </User>
+     </Configurations>
+    </Task>
+    <Task Id="{{id:task Approval}}" Name="Approval" Caption="Approval" IsInitiator="False" ExecuteDelayed="False" Type="Normal" Module="None" Duration="00:00:00" MaxIdleTime="00:00:00">
+     <Actions>
+      <Action Id="{{id:action Approve}}" Name="Approve" Caption="Approve" Hidden="False" Follow="False" Order="0" ShowCommentBox="False" RequireComment="False" Icon="fa fa-check" Color="#FFFFFF" BackgroundColor="#2E7D32">
+      </Action>
+     </Actions>
+     <Configurations>
+      <User Role="{{id:role Manager}}" DeadlineNotify="True" AllowDefaultPrint="True" IsHidden="False">
+       <FormSections>
+        <FormSection Name="Details" State="Disabled" />
+       </FormSections>
+      </User>
+     </Configurations>
+    </Task>
+   </Tasks>
+   <Roles>
+    <Role Id="{{id:role Initiator}}" Name="Initiator" Caption="Initiator">
+    </Role>
+    <Role Id="{{id:role Manager}}" Name="Manager" Caption="Manager">
+     <Identity>
+      <Content><![CDATA[$Xml.Evaluate('Manager');]]></Content>
+     </Identity>
+    </Role>
+   </Roles>
+   <Forms>
+    <Form Id="{{id:form Sample Request}}" Name="Sample Request" Caption="Sample Request">
+     <Contents>
+      <RowContent Type="Section" SectionName="Details">
+       <Label>
+        <Content><![CDATA[Details]]></Content>
+       </Label>
+       <Columns>
+        <Column WidthMD="6">
+         <Controls>
+          <RowContent Type="Field">
+           <Label>
+            <Content><![CDATA[Reason]]></Content>
+           </Label>
+           <Columns>
+            <Column>
+             <Controls>
+              <TextBox MaxLength="255" Type="Text" Size="Large" RequiredForGroup="submit" XPath="Reason">
+              </TextBox>
+             </Controls>
+            </Column>
+           </Columns>
+          </RowContent>
+         </Controls>
+        </Column>
+        <Column WidthMD="6">
+         <Controls>
+          <RowContent Type="Field">
+           <Label>
+            <Content><![CDATA[Manager]]></Content>
+           </Label>
+           <Columns>
+            <Column>
+             <Controls>
+              <IdentityPicker EnabledTypes="User" ShowInternals="False" Size="Large" RequiredForGroup="submit" XPath="Manager">
+              </IdentityPicker>
+             </Controls>
+            </Column>
+           </Columns>
+          </RowContent>
+         </Controls>
+        </Column>
+        <Column WidthMD="12">
+         <Controls>
+          <RowContent Type="Field">
+           <Label>
+            <Content><![CDATA[Lines]]></Content>
+           </Label>
+           <Columns>
+            <Column>
+             <Controls>
+              <TableContent ShowBlankSlate="True" XPath="Lines">
+               <ItemXPath><![CDATA[Line]]></ItemXPath>
+               <RowIdXPath><![CDATA[Id]]></RowIdXPath>
+               <AllowMovingXPath><![CDATA[0]]></AllowMovingXPath>
+               <AllowDeleteAllXPath><![CDATA[0]]></AllowDeleteAllXPath>
+               <AddNewLabel>
+                <Content><![CDATA[+ Add]]></Content>
+               </AddNewLabel>
+               <RowScript>
+                <Content><![CDATA[$NewChild.SetValue('Id', Script.NewId());]]></Content>
+               </RowScript>
+               <Columns>
+                <Column>
+                 <Label>
+                  <Content><![CDATA[Item]]></Content>
+                 </Label>
+                 <Controls>
+                  <TextBox MaxLength="255" Type="Text" Size="Large" XPath="Item">
+                  </TextBox>
+                 </Controls>
+                </Column>
+               </Columns>
+              </TableContent>
+             </Controls>
+            </Column>
+           </Columns>
+          </RowContent>
+         </Controls>
+        </Column>
+       </Columns>
+      </RowContent>
+     </Contents>
+    </Form>
+   </Forms>
+  </Pool>
+ </Pools>
+ <XmlSchemas>
+  <xs:schema xmlns="" xmlns:forms="http://schemas.codease.io/forms" elementFormDefault="qualified">
+  <xs:element name="SampleRequest">
+   <xs:complexType>
+    <xs:sequence>
+     <xs:element name="Reason" type="xs:string" />
+     <xs:element name="Manager" type="forms:Identity" />
+     <xs:element name="Lines">
+      <xs:complexType>
+       <xs:sequence>
+        <xs:element minOccurs="0" maxOccurs="unbounded" name="Line">
+         <xs:complexType>
+          <xs:sequence>
+           <xs:element name="Id" type="xs:string" />
+           <xs:element name="Item" type="xs:string" />
+          </xs:sequence>
+         </xs:complexType>
+        </xs:element>
+       </xs:sequence>
+      </xs:complexType>
+     </xs:element>
+    </xs:sequence>
+   </xs:complexType>
+  </xs:element>
+  </xs:schema>
+ </XmlSchemas>
+ <ExternalXmlSchemas>
+  <xs:schema xmlns="http://schemas.codease.io/forms" elementFormDefault="qualified" targetNamespace="http://schemas.codease.io/forms">
+   <xs:complexType name="Identity">
+    <xs:all />
+    <xs:attribute name="Caption" />
+    <xs:attribute name="Type" />
+    <xs:attribute name="Domain" />
+   </xs:complexType>
+  </xs:schema>
+ </ExternalXmlSchemas>
+ <Localization><Languages><Language Id="{{id:lang tr}}" Name="tr"><Entries><Entry><Source>Send</Source><Target>Gönder</Target></Entry></Entries></Language></Languages></Localization>
+</ProcessDefinition>
+```
+
 The new process stays in TestMode. Use `activate_version`, `archive_version` and `set_version_test` only when the user asks for it.
 
 ### Changing an existing process

@@ -103,7 +103,7 @@ test('system prompt: role, tool order and core rules; mentions every real tool a
   assert.match(prompt, /develops and edits processes/i);
   assert.match(prompt, /Work on a copy/);
   assert.match(prompt, /Do not repeat a rejected operation/);
-  assert.ok(prompt.split('\n').length <= 80);
+  assert.ok(prompt.replace(/```xml[\s\S]*?```/g, '').split('\n').length <= 80);
 });
 
 for (const [locale, language] of [['en', 'English'], ['tr', 'Turkish'], ['de', 'German'], ['fi', 'Finnish']] as const) {

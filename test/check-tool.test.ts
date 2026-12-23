@@ -21,3 +21,13 @@ test('check_process: names become valid Ids that still match, short translations
   assert.match(languageProblems(done, translationsOf(done), 'tr').join(), /"Approve"/);
   assert.ok(parseXml(done));
 });
+
+test('the example process in the prompt passes the checks', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { PROMPT_PATH } = await import('../src/agent/system-prompt.ts');
+  const example = /```xml\n([\s\S]*?)```/.exec(readFileSync(PROMPT_PATH, 'utf8'))?.[1] ?? '';
+  const done = completeLocalization(fillIds(example, 'v'), 'v');
+
+  assert.deepEqual(preflight(done), []);
+  for (const x of ['<TextBox ', '<IdentityPicker ', '<TableContent ', 'Name="Send"', '<Route ']) assert.ok(done.includes(x), x);
+});
