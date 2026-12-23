@@ -87,7 +87,7 @@ test('custom parts: own controls, form script, library, screen and patch end up 
   const { preflight } = await import('../src/preflight.ts');
   const s = spec();
 
-  s.pools[0].fields!.push({ name: 'Total', type: 'custom', label: 'Total', xml: '<Expression XPath="Total"><Rules /></Expression>', schema: '<xs:element name="Total" type="xs:decimal" />' });
+  s.pools[0].fields!.push({ name: 'Total', type: 'custom', label: 'Total', xml: '<Expression XPath="Total"><Hints /></Expression>', schema: '<xs:element name="Total" type="xs:decimal" />' });
   s.pools[0].formScript = 'var a = 1;';
   s.libraries = [{ contract: 'Job', name: 'Sum', params: ['a', 'b'], code: '$a + $b;' }];
   s.screens = [{ name: 'Board', xml: '<Screen Id="{{id:board}}" Name="Board" Caption="Board" RootElement="Board" IsDashboard="True"><Contents /></Screen>', schema: '<xs:element name="Board" />' }];
