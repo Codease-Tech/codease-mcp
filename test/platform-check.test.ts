@@ -82,3 +82,9 @@ test('a file written by design_process is not edited by hand', async () => {
   assert.match((await edit('made.xml')).content[0].text, /design_process with `changes`/);
   assert.match((await edit('pulled.xml')).content[0].text, /Replaced/);
 });
+
+test('tool schemas: no list of types and no union, which Gemini refuses', async () => {
+  const { chatToolCollector } = await import('../src/agent/http.ts');
+
+  for (const t of chatToolCollector().definitions()) assert.doesNotMatch(JSON.stringify(t.schema), /"type":\[|"anyOf"|"oneOf"/, t.name);
+});

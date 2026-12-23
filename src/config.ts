@@ -101,7 +101,9 @@ export function findEnvironment(name: string): Environment {
   }
 
   const wanted = name.trim().toLowerCase();
-  const found = environments.find((o) => o.name.toLowerCase() === wanted);
+  // A model shortens "linux.codease.io" to "linux": accepted when it can only mean one environment.
+  const short = environments.filter((o) => wanted !== '' && o.name.toLowerCase().startsWith(`${wanted}.`));
+  const found = environments.find((o) => o.name.toLowerCase() === wanted) ?? (short.length === 1 ? short[0] : undefined);
 
   if (!found) throw new AppError(`There is no environment named "${name}". Defined environments: ${environments.map((o) => o.name).join(', ')}`);
 
