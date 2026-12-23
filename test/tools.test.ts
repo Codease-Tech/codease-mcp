@@ -91,9 +91,9 @@ async function connect(platform: PlatformPort = fakePlatform(), environments: un
 }
 
 const READ = ['list_environments', 'describe_form', 'list_start_steps', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'find_examples', 'read_knowledge_file', 'read_file', 'search_file'];
-const WRITE = ['edit_file', 'write_file', 'design_process', 'push_process', 'save_process', 'create_folder', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
+const WRITE = ['edit_file', 'write_file', 'check_process', 'push_process', 'save_process', 'create_folder', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
 
-test('twenty-nine tools are listed and no others (20 CodEase tools, 4 work-folder file tools, the design_process builder, 4 information tools); read tools are read-only, write tools are not', async () => {
+test('twenty-nine tools are listed and no others (20 CodEase tools, 4 work-folder file tools, the check_process check, 4 information tools); read tools are read-only, write tools are not', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
   const find = (name: string) => tools.find((t) => t.name === name);

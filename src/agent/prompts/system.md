@@ -23,10 +23,15 @@ When the user says "continue" (devam), go on with the unfinished step without as
 
 ### Writing a new process
 
-`create_folder` (only if a new folder is wanted; an existing one is returned unchanged) → `create_process` → write the file → push. Two ways to write, and you may combine them:
+`create_folder` (only if a new folder is wanted; an existing one is returned unchanged) → `create_process` → write the file → `check_process` → `push_process` → `save_process`.
 
-- `design_process` turns a compact spec into valid XML with Ids, forms, data model and translations. It is a shortcut for the ordinary parts, not a limit on the design: decide the design from the skill first, then see what the spec can express.
-- Whatever the spec cannot express, add to the generated file with `edit_file`, in the form the references and examples show. Do not simplify or drop a requirement because the spec has no field for it. `design_process` writes the whole file again, so finish with it before you start to edit.
+You write the complete process XML yourself, the way the references and the real examples show it:
+
+- Write the whole file in one `write_file` call: pools, steps, actions with routes, roles, the form with its sections, `XmlSchemas`, `Localization`. Settle the design first; the file is long, so write it once.
+- Ids: write `{{id:any name}}` wherever an Id belongs (`Id="{{id:step approval}}"`, `Target="{{id:step approval}}"`, `Role="{{id:role manager}}"`); `check_process` turns the same name into the same valid Id. Never make up an Id.
+- Leave out empty optional elements and attributes that keep their default.
+- Localization of a new file: only `<Localization><Languages><Language Id="{{id:lang tr}}" Name="tr"><Entries><Entry><Source>Send</Source><Target>Gönder</Target></Entry>…</Entries></Language></Languages></Localization>`, one entry per visible text; `check_process` adds the rest.
+- `check_process` reports all problems at once. Correct them with `edit_file`, never by writing the file again.
 
 The new process stays in TestMode. Use `activate_version`, `archive_version` and `set_version_test` only when the user asks for it.
 

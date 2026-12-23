@@ -18,7 +18,7 @@ import { AppError } from './errors.ts';
 import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
 import { describeForm } from './describe-form.ts';
-import { registerBuilderTools } from './builder-tools.ts';
+import { registerCheckTool } from './check-tool.ts';
 import { looksTurkish } from './localization.ts';
 
 /** The part of the platform the tools use; tests pass a fake. */
@@ -676,7 +676,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
   // Shared by both entry points (stdio and web chat): work-folder file tools and read-only information tools.
   registerFileTools(server as unknown as ToolRegistrar);
   registerInfoTools(server as unknown as ToolRegistrar);
-  registerBuilderTools(server as unknown as ToolRegistrar, filePathFor);
+  registerCheckTool(server as unknown as ToolRegistrar, filePathFor);
 
   return server;
 }

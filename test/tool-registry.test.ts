@@ -15,7 +15,7 @@ const CONTEXT = { root: '/tmp/registry-test', environments: [ENVIRONMENT], token
 const ALL_TOOLS = [
   'list_environments', 'describe_form', 'list_start_steps', 'query_data', 'list_processes', 'list_versions', 'pull_process', 'process_outline', 'create_folder', 'create_process', 'open_version', 'push_process',
   'save_process', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'get_work_item', 'work_item_action', 'discard_push',
-  'read_file', 'search_file', 'edit_file', 'write_file', 'design_process', 'environment_capabilities', 'platform_knowledge', 'find_examples', 'read_knowledge_file',
+  'read_file', 'search_file', 'edit_file', 'write_file', 'check_process', 'environment_capabilities', 'platform_knowledge', 'find_examples', 'read_knowledge_file',
 ];
 
 function collector(): ToolCollector {
