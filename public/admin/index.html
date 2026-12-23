@@ -17,6 +17,7 @@
   button.secondary{background:#fff;color:#1c2430;border:1px solid #cfd6e0;margin-left:8px}
   .notice{margin-top:12px;padding:8px 12px;border-radius:6px} .notice.error{background:#fdecea;color:#8a1f17} .notice.ok{background:#e8f5e9;color:#1b5e20}
   label.check{display:flex;align-items:flex-start;gap:8px} label.check input{width:auto;margin-top:4px;flex:none} label.check span{overflow-wrap:anywhere}
+  .usage{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums} .usage th,.usage td{text-align:right;padding:6px 4px;border-bottom:1px solid #e3e8ef} .usage th:first-child,.usage td:first-child{text-align:left}
   [hidden]{display:none!important}
 </style>
 <style>.logo-row input[type=file]{width:auto;flex:1;min-width:0}.logo-row button{width:auto}.logo-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}.logo-row>span{min-width:110px}.logo-preview{height:28px;max-width:240px;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid #cfd8e3}.logo-preview.dark{background:#131314}</style>
@@ -60,18 +61,28 @@
     </div>
     <div id="operator-fields">
     <label for="settings-provider" data-i18n="providerLabel">Model provider</label>
-    <select id="settings-provider"><option value="openrouter" data-i18n="providerOpenRouter">OpenRouter</option><option value="gemini" data-i18n="providerGemini">Google Gemini (direct)</option></select>
+    <select id="settings-provider"><option value="anthropic" data-i18n="providerAnthropic">Anthropic Claude (direct)</option><option value="openrouter" data-i18n="providerOpenRouter">OpenRouter</option><option value="gemini" data-i18n="providerGemini">Google Gemini (direct)</option></select>
+    <div id="key-anthropic" hidden>
+    <label for="settings-anthropic-key"><span data-i18n="anthropicKeyLabel">Anthropic API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
+    <input id="settings-anthropic-key" type="password" autocomplete="new-password">
+    <small id="settings-anthropic-key-state"></small>
+    <label for="settings-effort"><span data-i18n="effortLabel">Thinking effort</span> <small data-i18n="effortHint">Higher is more careful, slower and more expensive.</small></label>
+    <select id="settings-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+    </div>
     <div id="key-openrouter">
     <label for="settings-key"><span data-i18n="keyLabel">OpenRouter API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
-    <input id="settings-key" type="password" autocomplete="off">
+    <input id="settings-key" type="password" autocomplete="new-password">
+    <small id="settings-key-state"></small>
     </div>
     <div id="key-gemini" hidden>
     <label for="settings-gemini-key"><span data-i18n="geminiKeyLabel">Gemini API key</span> <small data-i18n="keyHint">Leave empty to keep the current key.</small></label>
-    <input id="settings-gemini-key" type="password" autocomplete="off">
+    <input id="settings-gemini-key" type="password" autocomplete="new-password">
+    <small id="settings-gemini-key-state"></small>
     </div>
-    <label for="settings-model"><span data-i18n="modelLabel">Model</span> <small data-i18n="modelHint">OpenRouter name, e.g. anthropic/claude-sonnet-5.5 or google/gemini-3.8-flash</small></label>
+    <label for="settings-model"><span data-i18n="modelLabel">Model</span> <small id="settings-model-hint" data-i18n="modelHint">OpenRouter name, e.g. anthropic/claude-sonnet-5.5 or google/gemini-3.8-flash</small></label>
     <input id="settings-model" list="settings-models">
     <datalist id="settings-models">
+      <option value="claude-opus-5-6"><option value="claude-sonnet-5-6"><option value="claude-fable-5-2">
       <option value="gemini-3.8-flash"><option value="gemini-3.6-flash"><option value="anthropic/claude-sonnet-5.5"><option value="anthropic/claude-opus-5.5"><option value="anthropic/claude-haiku-5.5">
       <option value="google/gemini-3.8-flash"><option value="google/gemini-3.6-flash"><option value="google/gemini-3.5-flash-lite"><option value="google/gemini-4-hydrogen">
     </datalist>
@@ -81,7 +92,7 @@
     <textarea id="settings-origins" placeholder="https://portal.example.com&#10;https://*.example.com"></textarea>
     <label for="settings-daily-limit" data-i18n="dailyLimitLabel">Daily message limit per tenant (0 = no limit)</label>
     <input id="settings-daily-limit" type="number" min="0" max="1000000">
-    <label for="settings-step-limit" data-i18n="stepLimitLabel">Maximum tool steps per turn (1–100)</label>
+    <label for="settings-step-limit" data-i18n="stepLimitLabel">Maximum tool steps per turn (1–200)</label>
     <input id="settings-step-limit" type="number" min="1" max="100">
     <label for="settings-history-limit" data-i18n="historyLimitLabel">Maximum messages kept in history (4–200)</label>
     <input id="settings-history-limit" type="number" min="4" max="200">
@@ -95,6 +106,14 @@
     </div>
     <button id="settings-save" type="button" data-i18n="saveButton">Save</button>
     <div id="settings-notice" class="notice" hidden></div>
+  </section>
+
+  <section id="usage" hidden>
+    <h2 data-i18n="usageTitle">Model use and cost</h2>
+    <small data-i18n="usageHint">Costs are list prices (USD).</small>
+    <table id="usage-days" class="usage"></table>
+    <h3 data-i18n="usageTurns">Last requests</h3>
+    <table id="usage-turns" class="usage"></table>
   </section>
 </main>
 <script src="/admin/i18n.js"></script>

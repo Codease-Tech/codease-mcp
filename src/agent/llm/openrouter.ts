@@ -1,5 +1,5 @@
 import { AppError, userError } from '../../errors.ts';
-import type { ToolCall, LlmRequest, LlmClient, LlmResponse, Message } from './types.ts';
+import type { ToolCall, LlmRequest, LlmClient, LlmResponse, Message, ChatOptions, LlmUsage } from './types.ts';
 
 export interface OpenRouterOptions {
   key: string;
@@ -21,7 +21,7 @@ export class OpenRouterClient implements LlmClient {
     this.base = (o.base ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
   }
 
-  async chat(request: LlmRequest, options: { signal?: AbortSignal; chunk?: (text: string) => void } = {}): Promise<LlmResponse> {
+  async chat(request: LlmRequest, options: ChatOptions = {}): Promise<LlmResponse> {
     const res = await this.fetchImpl(`${this.base}/chat/completions`, {
       method: 'POST',
       // Authentication only; the optional HTTP-Referer / X-Title are not sent (no product/project name goes to a third party).
@@ -45,39 +45,45 @@ export class OpenRouterClient implements LlmClient {
     let text = '';
     let end: string | null = null;
     let usage: LlmResponse['usage'];
+    let billed: LlmUsage | undefined;
     const calls: Array<{ id: string; name: string; arg: string }> = [];
 
-    for await (const data of sseData(res.body)) {
-      if (data === '[DONE]') break;
+    try {
+      for await (const data of sseData(res.body)) {
+        if (data === '[DONE]') break;
 
-      let event: SseEvent;
+        let event: SseEvent;
 
-      try {
-        event = JSON.parse(data) as SseEvent;
-      } catch {
-        continue;
+        try {
+          event = JSON.parse(data) as SseEvent;
+        } catch {
+          continue;
+        }
+
+        if (event.error) throw userError('llm.streamBroken', { detail: this.cleanup(event.error.message ?? 'unknown error') }, 502);
+        if (event.usage) usage = { input: event.usage.prompt_tokens ?? 0, output: event.usage.completion_tokens ?? 0 };
+        if (event.usage && usage) billed = { model: this.o.model, ...usage, cached: event.usage.prompt_tokens_details?.cached_tokens ?? 0, ...(typeof event.usage.cost === 'number' ? { cost: event.usage.cost } : {}) };
+
+        const choice = event.choices?.[0];
+
+        if (!choice) continue;
+        if (choice.finish_reason) end = choice.finish_reason;
+
+        if (choice.delta?.content) {
+          text += choice.delta.content;
+          options.chunk?.(choice.delta.content);
+        }
+
+        for (const p of choice.delta?.tool_calls ?? []) {
+          const c = (calls[p.index ?? 0] ??= { id: '', name: '', arg: '' });
+
+          if (p.id) c.id = p.id;
+          if (p.function?.name) c.name += p.function.name;
+          if (p.function?.arguments) c.arg += p.function.arguments;
+        }
       }
-
-      if (event.error) throw userError('llm.streamBroken', { detail: this.cleanup(event.error.message ?? 'unknown error') }, 502);
-      if (event.usage) usage = { input: event.usage.prompt_tokens ?? 0, output: event.usage.completion_tokens ?? 0 };
-
-      const choice = event.choices?.[0];
-
-      if (!choice) continue;
-      if (choice.finish_reason) end = choice.finish_reason;
-
-      if (choice.delta?.content) {
-        text += choice.delta.content;
-        options.chunk?.(choice.delta.content);
-      }
-
-      for (const p of choice.delta?.tool_calls ?? []) {
-        const c = (calls[p.index ?? 0] ??= { id: '', name: '', arg: '' });
-
-        if (p.id) c.id = p.id;
-        if (p.function?.name) c.name += p.function.name;
-        if (p.function?.arguments) c.arg += p.function.arguments;
-      }
+    } finally {
+      if (billed) options.usage?.(billed);
     }
 
     const toolCalls = calls.flatMap((c, i) => (c ? [parseToolCall(c, i)] : []));
@@ -117,7 +123,7 @@ export class OpenRouterClient implements LlmClient {
 
 interface SseEvent {
   choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string | null }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number; prompt_tokens_details?: { cached_tokens?: number } | null };
   error?: { message?: string };
 }
 

@@ -29,6 +29,9 @@ const short = (v: unknown): string => {
 };
 const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
 
+/** Ids mean nothing to the user: a title never shows one. */
+const isId = (v: unknown): boolean => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.trim());
+
 /** Builds the approval card from the tool call: a readable summary plus the raw arguments. Nothing is dropped from `raw`. */
 export function approvalCard(tool: string, input: unknown, locale: Locale, rawLimit: number): ApprovalCard {
   const a = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -36,9 +39,9 @@ export function approvalCard(tool: string, input: unknown, locale: Locale, rawLi
   let title: string;
 
   if (tool === 'start_work_item') {
-    title = t(locale, 'confirm.startWorkItem', { process: str(a.process), step: str(a.step) || '—' });
+    title = isId(a.process) ? t(locale, 'confirm.startWorkItemAnon', { step: str(a.step) || '—' }) : t(locale, 'confirm.startWorkItem', { process: str(a.process), step: str(a.step) || '—' });
   } else if (tool === 'work_item_action') {
-    title = t(locale, 'confirm.workItemAction', { action: str(a.action), workItem: str(a.workItem) });
+    title = isId(a.workItem) ? t(locale, 'confirm.workItemActionAnon', { action: str(a.action) }) : t(locale, 'confirm.workItemAction', { action: str(a.action), workItem: str(a.workItem) });
 
     let fields = a.fields;
 

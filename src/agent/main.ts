@@ -50,7 +50,7 @@ function run(): void {
       'logo-light': fileURLToPath(new URL('../../public/img/codease-editor-logo.png', import.meta.url)),
       'logo-dark': fileURLToPath(new URL('../../public/img/codease-editor-logo-dark.png', import.meta.url)),
     }),
-    systemPrompt: (locale, culture) => loadSystemPrompt(settings.read().platformKnowledgePath, locale, culture),
+    systemPrompt: (locale, culture) => loadSystemPrompt(settings.read().platformKnowledgePath, locale, culture, undefined, join(dataDir, 'records', 'anonim.json')),
   });
   const cleanupTimer = setInterval(() => sessions.cleanup(), 60_000);
 

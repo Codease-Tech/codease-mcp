@@ -18,12 +18,14 @@ import { AppError } from './errors.ts';
 import { searchKey, plain } from './text.ts';
 import { extractOutline, outlineText } from './outline.ts';
 import { describeForm } from './describe-form.ts';
+import { registerBuilderTools } from './builder-tools.ts';
+import { looksTurkish } from './localization.ts';
 
 /** The part of the platform the tools use; tests pass a fake. */
 export type PlatformPort = Pick<Platform, 'folders' | 'processes' | 'versions' | 'findVersion' | 'readXml' | 'queryData' | 'startSteps'>;
 
 /** The part of the writer the write tools use; all checks live in Writer. */
-export type WriterPort = Pick<Writer, 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction' | 'inspectWorkItem'>;
+export type WriterPort = Pick<Writer, 'createFolder' | 'createProcess' | 'openVersion' | 'push' | 'save' | 'discard' | 'activate' | 'archive' | 'setTestMode' | 'startWorkItem' | 'workItemAction' | 'inspectWorkItem'>;
 
 export interface Dependencies {
   /** For tests: when neither is given, a real connection is opened. */
@@ -271,17 +273,36 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
     'Works only on processes in the folders of the environment that are open for writing (environments.json → writeFolders). These tools cannot delete; state changes only through activate_version, archive_version and set_version_test.';
 
   server.registerTool(
+    'create_folder',
+    {
+      description: `Creates an application folder (e.g. "Test Terminal" or "Test Terminal / Hiring") and returns its path and Id; an existing folder is returned unchanged. The path must be open for writing: a top-level folder can only be created if its name is listed in writeFolders. ${RULES}`,
+      inputSchema: {
+        environment: z.string().describe('Environment name'),
+        folder: z.string().describe('Full path of the folder to create, parent first (e.g. "Test Terminal / Hiring")'),
+      },
+      annotations: WRITES,
+    },
+    tool<{ environment: string; folder: string }>(async ({ environment, folder }) => {
+      const result = await open(environment).writer().createFolder(folder);
+
+      return `${result.created ? 'Folder created' : 'Folder already exists'}: ${result.path} · ${result.id}`;
+    }),
+  );
+
+  server.registerTool(
     'create_process',
     {
-      description: `Creates a new, empty process in a folder open for writing (the platform opens the first test version itself) and downloads that version's file into the work folder. ${RULES}`,
+      description: `Creates a new, empty process in a folder open for writing (the platform opens the first test version itself) and downloads that version's file into the work folder. The name is ENGLISH, also when the user writes Turkish ("İşe Alım ve İşten Çıkış Yönetimi" → "Recruitment and Offboarding"); the platform does not translate process names and rejects non-ASCII letters. ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         folder: z.string().describe('Full path of the folder (e.g. "MCP Test" or "MCP Test / Sub")'),
-        name: z.string().describe('Name of the new process'),
+        name: z.string().describe('English name of the new process'),
       },
       annotations: WRITES,
     },
     tool<{ environment: string; folder: string; name: string }>(async ({ environment, folder, name }) => {
+      if (looksTurkish(name)) throw new AppError(`The process name "${name}" is Turkish; process names are English on this platform. Call create_process again with the English name.`, 400);
+
       const result = await open(environment).writer().createProcess(folder, name);
 
       return [
@@ -512,7 +533,8 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       description:
         'Reads rows from a data store table (schema + table, e.g. HR.LeaveTypes) with the same query the platform\'s forms use; read-only. ' +
         'version = a Version Id of a process you may edit (the platform checks your right to it). Use it to see what a form loads from the database ' +
-        '(for example the existing rows of a settings table) before changing it. Returns at most 200 rows. ' + RULES,
+        '(for example the existing rows of a settings table) before changing it. Returns at most 200 rows. ' +
+        'On PostgreSQL environments Equals on a text column is a case-insensitive pattern match: escape \\ % _ in the value with a backslash (\\\\ \\% \\_), otherwise _ and % act as wildcards and a value with \\ is never found. On SQL Server do not escape. ' + RULES,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         version: z.string().describe('Version Id of a process (see list_versions)'),
@@ -543,7 +565,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       description:
         'Starts a new work item (flow) in a process in a folder open for writing; same as the platform\'s "start" link and uses the process\'s current version. ' +
         'When there is more than one start step, step must be given. No form data is sent; the start step\'s PreWork script runs. ' +
-        `Creates a real work item record that cannot be deleted. Do not call unless the user explicitly asks. ${RULES}`,
+        `Creates a real work item record that cannot be deleted. Do not call unless the user explicitly asks (testing a process you were just asked to build counts as asked). ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         process: z.string().describe('Process Id or process name'),
@@ -569,7 +591,8 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
         'Writes field values to a work item (work item Id) of a process in a folder open for writing and runs the chosen action; same as the platform\'s action button. ' +
         'fields maps paths relative to the root element to values (e.g. {"Description": "text"}; "Lines/Line[2]/Amount" addresses the second row); only fields that exist in the work item data are written. ' +
         'rows appends new table rows (the platform\'s "Add" button) before the fields are written; deleteRows deletes table rows (the "Delete" button; the step\'s save removes them from the database). Use get_work_item first to see the form data and the action names. ' +
-        `The step\'s PostWork script runs and the flow moves on; this cannot be undone. Do not call unless the user explicitly asks. ${RULES}`,
+        'The form\'s required-field and validation rules run only in the browser, so this call bypasses them: required fields carry RequiredForGroup in the JSON file describe_form writes (find them with one search_file); fill them all, and ask the user for a missing value instead of submitting it empty. ' +
+        `The step\'s PostWork script runs and the flow moves on; this cannot be undone. Do not call unless the user explicitly asks (testing a process you were just asked to build counts as asked). ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         workItem: z.string().describe('Work item Id'),
@@ -603,6 +626,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
       return [
         `Action ran: ${result.process.name} · work item "${result.workItem}" · "${result.action}".`,
         ...(result.nextWorkItemCount !== null ? [`Number of next work items opened for this user: ${result.nextWorkItemCount}.`] : []),
+        ...(result.nextWorkItemIds.length > 0 ? [`Next work item Id(s) (pass to get_work_item / work_item_action to continue the flow): ${result.nextWorkItemIds.join(', ')}`] : []),
       ].join('\n');
     }),
   );
@@ -652,6 +676,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
   // Shared by both entry points (stdio and web chat): work-folder file tools and read-only information tools.
   registerFileTools(server as unknown as ToolRegistrar);
   registerInfoTools(server as unknown as ToolRegistrar);
+  registerBuilderTools(server as unknown as ToolRegistrar, filePathFor);
 
   return server;
 }

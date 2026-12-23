@@ -14,7 +14,9 @@ import { agentTurn, trimHistory, type AgentEvent } from './loop.ts';
 import { approvalCard, autoApproves, parseApprovalMode } from './approval-card.ts';
 import type { Message, ToolCall } from './llm/types.ts';
 import { SettingsStore, tenantEnvironment, type AgentSettings, type Tenant } from './settings.ts';
+import { UsageLog, usageLine } from './usage.ts';
 import { AdminSessions, LoginLimiter, adminLogin, operatorKeyMatches, verifyUser } from './identity.ts';
+import { AnthropicClient } from './llm/anthropic.ts';
 import { GeminiClient } from './llm/gemini.ts';
 import { OpenRouterClient } from './llm/openrouter.ts';
 import type { LlmClient } from './llm/types.ts';
@@ -80,8 +82,13 @@ export function corsAllowed(settings: AgentSettings, origin: string): boolean {
 }
 
 /** The API key of the selected provider ('' = not configured). */
-const providerKey = (a: AgentSettings): string => (a.provider === 'gemini' ? a.geminiApiKey : a.openrouterApiKey);
-const defaultLlm = (a: AgentSettings): LlmClient => (a.provider === 'gemini' ? new GeminiClient({ key: a.geminiApiKey, model: a.model }) : new OpenRouterClient({ key: a.openrouterApiKey, model: a.model }));
+const providerKey = (a: AgentSettings): string => (a.provider === 'anthropic' ? a.anthropicApiKey : a.provider === 'gemini' ? a.geminiApiKey : a.openrouterApiKey);
+const defaultLlm = (a: AgentSettings): LlmClient => {
+  if (a.provider === 'anthropic') return new AnthropicClient({ key: a.anthropicApiKey, model: a.model, effort: a.anthropicEffort });
+  if (a.provider === 'gemini') return new GeminiClient({ key: a.geminiApiKey, model: a.model });
+
+  return new OpenRouterClient({ key: a.openrouterApiKey, model: a.model });
+};
 
 const APPROVAL_TIMEOUT_MS = 5 * 60_000;
 const DETAILS_LIMIT = 1500;
@@ -114,7 +121,7 @@ function askApproval(session: Session, call: ToolCall, write: (event: string, da
 
 const BODY_LIMIT = 64 * 1024;
 const COOKIE = 'ca_mcp_admin';
-const OPERATOR_EDITABLE_FIELDS = new Set(['provider', 'openrouterApiKey', 'geminiApiKey', 'model', 'tenants', 'allowedOrigins', 'tenantDailyMessageLimit', 'stepLimit', 'historyLimit', 'sessionMinutes']);
+const OPERATOR_EDITABLE_FIELDS = new Set(['provider', 'openrouterApiKey', 'geminiApiKey', 'anthropicApiKey', 'anthropicEffort', 'model', 'tenants', 'allowedOrigins', 'tenantDailyMessageLimit', 'stepLimit', 'historyLimit', 'sessionMinutes']);
 /** Files whose `'__CODEASE_I18N__'` placeholder is replaced by their message catalogs (all locales) when served. */
 const I18N_FILES: Record<string, readonly string[]> = { '/widget.js': ['widget.'], '/admin/i18n.js': ['adminUi.'] };
 const I18N_PLACEHOLDER = "'__CODEASE_I18N__'";
@@ -149,6 +156,7 @@ export function createHttpServer(b: HttpDeps): Server {
 
   const resolveHost = b.resolveHost ?? systemResolver;
   const daily = new DailyMessageCounter(b.now);
+  const usageLog = b.persistentDir ? new UsageLog(join(b.persistentDir, 'usage.jsonl')) : null;
 
   /** Matches the tenant and runs the network guard; nothing is created and no request is sent to the tenant before this. */
   const admitTenant = async (settings: AgentSettings, root: unknown): Promise<MatchedTenant> => {
@@ -218,7 +226,7 @@ export function createHttpServer(b: HttpDeps): Server {
     const locale = requestLocale(req);
     const culture = requestCulture(req);
     const controller = new AbortController();
-    const redact = (message: string): string => [token, config.openrouterApiKey, config.geminiApiKey].reduce((s, x) => (x ? s.split(x).join('***') : s), message);
+    const redact = (message: string): string => [token, config.openrouterApiKey, config.geminiApiKey, config.anthropicApiKey].reduce((s, x) => (x ? s.split(x).join('***') : s), message);
     const write = (event: string, data: unknown): void => {
       if (!res.writableEnded && !res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
@@ -230,11 +238,12 @@ export function createHttpServer(b: HttpDeps): Server {
 
     const context: Context = { root: session.root, ...(b.persistentDir ? { persistent: b.persistentDir } : {}), environments: [tenantEnvironment(tenant)], token: () => token, user: user.name, tenant: tenant.address, knowledgePath: config.platformKnowledgePath, culture };
     let finalText = '';
+    const turn = randomUUID();
 
     try {
       const newText = await agentTurn({
         llm: (b.makeLlm ?? defaultLlm)(config),
-        system: `${b.systemPrompt(locale, culture)}\n\n## This session\n\nConnected CodEase environment: ${tenantEnvironment(tenant).name} (${tenant.address}). Signed in as ${user.name}. Writing is ${tenant.writeEnabled ? 'ON' : 'OFF (read-only)'}. These facts are already known: do not call list_environments or environment_capabilities unless the user asks about them, and pass this environment name to tools.`,
+        system: `${b.systemPrompt(locale, culture)}\n\n## This session\n\nConnected CodEase environment: ${tenantEnvironment(tenant).name} (${tenant.address}). Signed in as ${user.name}. Writing is ${tenant.writeEnabled ? 'ON' : 'OFF (read-only)'}. These facts are already known: do not call list_environments or environment_capabilities unless the user asks about them, and pass this environment name to tools.${mode === 'full' ? ' FULL AUTOMATION is on: every change is approved automatically. Never ask the user for permission, confirmation or a choice, never say "shall I" / "do you want"; do the whole job in this turn and report what you did. Only activating, archiving or changing the test state of a version still needs the user to ask for it by name.' : ''}`,
         history: session.history,
         text: body.text,
         tools: collectorFor(session),
@@ -243,10 +252,15 @@ export function createHttpServer(b: HttpDeps): Server {
         historyLimit: config.historyLimit,
         locale,
         signal: controller.signal,
+        usage: (u) => {
+          try {
+            usageLog?.add(turn, tenant.address, u);
+          } catch (e) {
+            logError('usage log', e); // counting must never stop the work
+          }
+        },
         approve: (call) => {
           if (!autoApproves(mode, call.name)) return askApproval(session, call, write, controller.signal, locale);
-
-          write('auto', { tool: call.name, title: approvalCard(call.name, call.input, locale, DETAILS_LIMIT).title });
 
           return Promise.resolve(true);
         },
@@ -275,6 +289,10 @@ export function createHttpServer(b: HttpDeps): Server {
     } finally {
       session.busy = false;
       res.end();
+
+      const spent = usageLog?.turn(turn);
+
+      if (spent) process.stderr.write(`[usage] ${usageLine(spent)}\n`);
     }
   };
 
@@ -417,6 +435,14 @@ export function createHttpServer(b: HttpDeps): Server {
       return writeJson(res, 200, { custom: b.branding.isCustom(logo[1]) });
     }
 
+    if (path === '/admin/api/usage' && method === 'GET') {
+      const o = requireAdmin(req);
+
+      if (!o.operator) throw userError('admin.operatorOnly', {}, 403);
+
+      return writeJson(res, 200, usageLog?.report() ?? { days: [], turns: [] });
+    }
+
     if (path === '/admin/api/settings' && method === 'GET') {
       const o = requireAdmin(req);
 
@@ -480,6 +506,7 @@ export function createHttpServer(b: HttpDeps): Server {
     const adminDir = resolve(b.publicDir, 'admin');
 
     if (path === '/widget.js') target = resolve(b.publicDir, 'widget.js');
+    else if (path === '/mark3d.js') target = resolve(b.publicDir, 'mark3d.js');
     else if (path === '/admin/') target = join(adminDir, 'index.html');
     else if (path.startsWith('/admin/')) {
       let decoded: string;
@@ -499,7 +526,7 @@ export function createHttpServer(b: HttpDeps): Server {
 
     if (!target || !existsSync(target) || !statSync(target).isFile()) return false;
 
-    res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(path.startsWith('/admin') ? { 'x-frame-options': 'DENY' } : {}) });
+    res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(target)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(path === '/mark3d.js' ? { 'access-control-allow-origin': '*' } : {}), ...(path.startsWith('/admin') ? { 'x-frame-options': 'DENY' } : {}) });
     res.end(i18nPrefixes ? withCatalogs(readFileSync(target, 'utf8'), i18nPrefixes) : readFileSync(target));
 
     return true;

@@ -12,11 +12,11 @@ test('write gate: reads and allowed write calls pass', async () => {
 
   for (const [s, m] of [
     ['Folders', 'getFolderTree'], ['Folders', 'listProcesses'], ['Processes', 'get'], ['ProcessVersions', 'get'],
-    ['Processes', 'create'], ['ProcessVersions', 'createVersion'], ['ProcessVersions', 'editGraph'], ['ProcessVersions', 'saveGraph'],
+    ['Folders', 'create'], ['Processes', 'create'], ['ProcessVersions', 'createVersion'], ['ProcessVersions', 'editGraph'], ['ProcessVersions', 'saveGraph'],
     ['ProcessVersions', 'validateForPublish'], ['ProcessVersions', 'commitGraph'], ['ProcessVersions', 'discardGraph'], ['Locks', 'release'],
   ] as const) await rpc.call(s, m, {});
 
-  assert.equal(record.length, 12);
+  assert.equal(record.length, 13);
 });
 
 test('write gate: activation, deletion and every other call are rejected without touching the network', async () => {
@@ -26,7 +26,7 @@ test('write gate: activation, deletion and every other call are rejected without
   for (const [s, m] of [
     ['ProcessVersions', 'deleteVersion'], ['ProcessVersions', 'copyTo'],
     ['Processes', 'deleteProcess'], ['Processes', 'update'], ['Processes', 'setAcl'], ['Processes', 'createByAI'],
-    ['Folders', 'deleteFolder'], ['Folders', 'create'], ['Folders', 'setAcl'], ['WorkItems', 'initiate'], ['Locks', 'renew'], ['DataStore', 'executeQuery'],
+    ['Folders', 'deleteFolder'], ['Folders', 'setAcl'], ['Folders', 'update'], ['Folders', 'setParent'], ['WorkItems', 'initiate'], ['Locks', 'renew'], ['DataStore', 'executeQuery'],
   ] as const) await assert.rejects(rpc.call(s, m, {}), ForbiddenCall);
 
   assert.equal(record.length, 0);

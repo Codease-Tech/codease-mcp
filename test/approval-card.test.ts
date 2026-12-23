@@ -41,3 +41,11 @@ test('cards: readable title and lines for work items, nothing dropped from the r
   assert.deepEqual(stringFields.lines, ['X = 1']);
   assert.deepEqual(approvalCard('discard_push', { environment: 'e', version: 'v9' }, 'en', 500).lines, ['version: v9']);
 });
+
+test('titles never show ids', async () => {
+  const { approvalCard } = await import('../src/agent/approval-card.ts');
+  const id = '358deb9f-121e-42b1-b4a7-19f0c0a35695';
+
+  assert.doesNotMatch(approvalCard('start_work_item', { process: id, step: 'Ayarlar' }, 'tr', 1000).title, /358deb9f/);
+  assert.doesNotMatch(approvalCard('work_item_action', { workItem: id, action: 'Kaydet' }, 'tr', 1000).title, /358deb9f/);
+});

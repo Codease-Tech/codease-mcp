@@ -6,6 +6,7 @@ import { savePulledFile, readProvenance, writeProvenance, hashOf } from '../work
 import { readPushRecord, deletePushRecord, writePushRecord, writeAuditLog, type PushRecord } from '../audit-log.ts';
 import { AppError, CodeaseError } from '../errors.ts';
 import { scriptTexts, tagCounts, extractOutline, type Outline } from '../outline.ts';
+import { preflight } from '../preflight.ts';
 import { plain } from '../text.ts';
 import type { Platform, Process, Version } from './platform.ts';
 import type { RpcTransport } from './rpc.ts';
@@ -236,6 +237,59 @@ export class Writer {
     return validationOf(await this.rpc.call<unknown>('ProcessVersions', 'validateForPublish', { processId: processId, versionId: versionId }));
   }
 
+  /**
+   * Creates an application folder. The path (e.g. "Test Terminal" or "Test Terminal / Hiring") must itself be open for writing:
+   * a top-level folder can only be created if its own name is listed in `writeFolders` (the user pre-authorised it), a sub-folder if its parent is writable.
+   * An existing folder is returned as is (idempotent); folders are never changed or deleted.
+   */
+  async createFolder(path: string): Promise<{ id: string; path: string; created: boolean }> {
+    this.ensureWritable();
+
+    const parts = path.split('/').map((b) => b.trim()).filter(Boolean);
+
+    if (parts.length === 0 || parts.some((b) => b.length > 100 || /[<>]/.test(b))) throw new AppError('The folder path is empty, a part is longer than 100 characters or contains < >.');
+
+    this.read.clearCache();
+
+    const folders = await this.read.folders();
+    const key = pathKey(path);
+    const existing = folders.filter((k) => pathKey(k.path) === key);
+
+    if (existing.length > 1) throw new AppError(`The folder path is not unique: "${path}".`, 409);
+    if (existing.length === 1) {
+      this.ensureFolderAllowed(existing[0].path);
+
+      return { id: existing[0].id, path: existing[0].path, created: false };
+    }
+
+    this.ensureFolderAllowed(parts.join(' / '));
+
+    const name = parts[parts.length - 1];
+    let parentId: string | null = null;
+
+    if (parts.length > 1) {
+      const parentKey = pathKey(parts.slice(0, -1).join(' / '));
+      const parents = folders.filter((k) => pathKey(k.path) === parentKey);
+
+      if (parents.length !== 1) throw new AppError(`The parent folder was not found or is not unique: "${parts.slice(0, -1).join(' / ')}". Create it first.`, 404);
+
+      parentId = parents[0].id;
+    }
+
+    this.ensureCooldown();
+    this.markWriteStart();
+
+    const response = await this.rpc.call<unknown>('Folders', 'create', { parentId, name, type: 'Application' });
+    const id = String((response as { id?: unknown; Id?: unknown } | null)?.id ?? (response as { Id?: unknown } | null)?.Id ?? response ?? '').replace(/^"|"$/g, '');
+
+    if (!id || id === 'null') throw new AppError('The server did not return the new folder Id; check on the platform.', 502);
+
+    this.read.clearCache();
+    this.audit('create_folder', { folder: parts.join(' / '), folderId: id });
+
+    return { id, path: parts.join(' / '), created: true };
+  }
+
   async createProcess(folder: string, name: string): Promise<{ process: Process; version: Version; file: string }> {
     this.ensureWritable();
 
@@ -447,6 +501,16 @@ export class Writer {
     if (outline.events.length > 0) throw new AppError(`A process with an event listener is not pushed through MCP: ${outline.events.join('; ')}`, 403);
     if (MASK.test(xml)) throw new AppError("The file contains a masked value ('***'); pushing it would overwrite the real key on the server. Pull the file from the platform again.", 403);
     if (EXTERNAL_RESOURCE.test(xml)) throw new AppError('The file has an external form resource marked "Store"; on save the server would download and store a file from that address. This is not done through MCP.', 403);
+
+    // Mistakes the publish validation does not see. What the saved version already has is not blamed on this change.
+    const problems = preflight(xml);
+
+    if (problems.length > 0) {
+      const known = new Set(preflight(await this.read.readXml(version.id)));
+      const added = problems.filter((x) => !known.has(x));
+
+      if (added.length > 0) throw new AppError(`Not pushed: the file has ${added.length} problem(s) that would break the running process. Fix ALL of them in the file, then push once:\n${added.map((x) => `- ${x}`).join('\n')}`, 400);
+    }
 
     this.ensureCooldown();
 
@@ -857,7 +921,7 @@ export class Writer {
     comment?: string,
     rows: RowAdd[] = [],
     deleteRows: RowDelete[] = [],
-  ): Promise<{ process: Process; workItem: string; action: string; nextWorkItemCount: number | null }> {
+  ): Promise<{ process: Process; workItem: string; action: string; nextWorkItemCount: number | null; nextWorkItemIds: string[] }> {
     this.ensureWritable();
     this.ensureCooldown();
 
@@ -879,13 +943,21 @@ export class Writer {
 
     this.markWriteStart();
 
-    const result = await this.rpc.call<unknown>('WorkItems', 'commit', {
-      commitInfo: { lockId: lockId ?? undefined, workItemId: workItemId, selectedActionId: ready.actionId, data: ready.xml, comments: comment ?? '' },
-    });
+    const result = await this.rpc
+      .call<unknown>('WorkItems', 'commit', {
+        commitInfo: { lockId: lockId ?? undefined, workItemId: workItemId, selectedActionId: ready.actionId, data: ready.xml, comments: comment ?? '' },
+      })
+      .catch((e: unknown) => {
+        if (e instanceof CodeaseError && /No participant specified/i.test(e.message)) {
+          throw new CodeaseError(`${e.message} The role of that step found no EXISTING user. First check your test data: every person value must be the Id of a real user (an invented Id gives exactly this error). Change the role only if the person values are real.`, e.httpStatus, e.code);
+        }
+
+        throw e;
+      });
 
     this.audit('work_item_action', { processId: ready.process.id, workItemId, action: ready.actionName, fields: Object.keys(fields), rows: rows.map((r) => r.path), deletedRows: deleteRows.map((r) => `${r.path} where ${r.where.field}=${r.where.value}`) });
 
-    return { process: ready.process, workItem: ready.workItemName, action: ready.actionName, nextWorkItemCount: Array.isArray(result) ? result.length : null };
+    return { process: ready.process, workItem: ready.workItemName, action: ready.actionName, nextWorkItemCount: Array.isArray(result) ? result.length : null, nextWorkItemIds: Array.isArray(result) ? result.filter((x): x is string => typeof x === 'string') : [] };
   }
 
   /**

@@ -67,7 +67,7 @@ const CONTAINERS = new Set(['Content', 'Actions', 'Routes', 'Configurations']);
 
 const isElement = (n: XNode | null): n is XElement => n !== null && n.nodeType === 1;
 
-function children(elem: XElement, name?: string): XElement[] {
+export function children(elem: XElement, name?: string): XElement[] {
   const result: XElement[] = [];
 
   for (let n = elem.firstChild; n; n = n.nextSibling) {
@@ -117,7 +117,7 @@ function collectScripts(owner: XElement, label: (elem: XElement) => string | nul
   return result;
 }
 
-function parseXml(xml: string): XElement {
+export function parseXml(xml: string): XElement {
   // xmldom throws ParseError on fatal errors (with locator.lineNumber); other errors go to onError.
   let error: { message: string; line: number } | null = null;
   let root: XElement | null = null;

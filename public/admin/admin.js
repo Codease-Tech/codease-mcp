@@ -18,6 +18,7 @@
       if (value) nodes[i].textContent = value;
     }
     $('language').value = locale;
+    showProvider();
   }
 
   // With a readable CodEase cultPref cookie the language follows CodEase; otherwise the user may pick one.
@@ -69,12 +70,30 @@
   function lines(value) { return value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
 
   function showProvider() {
-    var gemini = $('settings-provider').value === 'gemini';
-    $('key-gemini').hidden = !gemini;
-    $('key-openrouter').hidden = gemini;
+    var provider = $('settings-provider').value;
+    ['anthropic', 'openrouter', 'gemini'].forEach(function (p) { $('key-' + p).hidden = p !== provider; });
+    $('settings-model-hint').textContent = { anthropic: text.modelHintAnthropic, gemini: text.modelHintGemini }[provider] || text.modelHint;
   }
 
-  $('settings-provider').addEventListener('change', showProvider);
+  // The field is always emptied (the server never sends a key back), so the saved state is spelled out below it.
+  function showKey(id, masked) {
+    $(id).value = '';
+    $(id).placeholder = masked || text.keyNotSet;
+    $(id + '-state').textContent = masked ? text.keySaved.replace('{key}', masked) : text.keyNotSet;
+  }
+
+  // Each provider spells model names its own way: a name that cannot belong to the chosen one is replaced by a suggestion.
+  var MODELS = {
+    anthropic: { fits: /^(anthropic\/)?claude-/, suggested: 'claude-opus-5-6' },
+    openrouter: { fits: /\//, suggested: 'anthropic/claude-opus-5.6' },
+    gemini: { fits: /^(google\/)?gemini-/, suggested: 'gemini-pro-latest' },
+  };
+
+  $('settings-provider').addEventListener('change', function () {
+    var model = MODELS[$('settings-provider').value];
+    if (!model.fits.test($('settings-model').value.trim())) $('settings-model').value = model.suggested;
+    showProvider();
+  });
 
   var LOGOS = ['light', 'dark'];
 
@@ -117,10 +136,10 @@
     $('settings-daily-limit').value = s.tenantDailyMessageLimit || 0;
     $('settings-provider').value = s.provider || 'openrouter';
     showProvider();
-    $('settings-gemini-key').value = '';
-    $('settings-gemini-key').placeholder = s.geminiApiKey || text.keyNotSet;
-    $('settings-key').value = '';
-    $('settings-key').placeholder = s.openrouterApiKey || text.keyNotSet;
+    showKey('settings-gemini-key', s.geminiApiKey);
+    showKey('settings-key', s.openrouterApiKey);
+    showKey('settings-anthropic-key', s.anthropicApiKey);
+    $('settings-effort').value = s.anthropicEffort;
     $('settings-model').value = s.model;
     $('settings-tenants').value = tenantsToText(s.tenants);
     $('settings-origins').value = (s.allowedOrigins || []).join('\n');
@@ -135,6 +154,33 @@
     $('login').hidden = loggedIn || operatorMode;
     $('operator-login').hidden = loggedIn || !operatorMode;
     $('settings').hidden = !loggedIn;
+    $('usage').hidden = true;
+  }
+
+  function usageTable(id, rows, date) {
+    var table = $(id);
+    table.textContent = '';
+    var line = function (tag, cells) {
+      var tr = table.insertRow();
+      cells.forEach(function (c) { var cell = document.createElement(tag); cell.textContent = c; tr.appendChild(cell); });
+      return tr;
+    };
+    if (!rows.length) { line('td', [text.usageEmpty]); return; }
+    line('th', [text.usageDate, text.usageCalls, text.usageInput, text.usageOutput, text.usageCost]);
+    rows.forEach(function (r) {
+      var n = function (v) { return v.toLocaleString(locale); };
+      var cost = '$' + r.usd.toFixed(2);
+      if (r.unpriced) cost = r.unpriced === r.calls ? text.usageUnpriced : cost + ' + ' + r.unpriced + ' × ' + text.usageUnpriced;
+      line('td', [date(r), n(r.calls), n(r.input) + ' (' + n(r.cached) + ')', n(r.output), cost]).title = r.models.join(', ');
+    });
+  }
+
+  function loadUsage() {
+    return api('GET', 'usage').then(function (u) {
+      usageTable('usage-days', u.days, function (r) { return r.day; });
+      usageTable('usage-turns', u.turns, function (r) { return new Date(r.at).toLocaleString(locale); });
+      $('usage').hidden = false;
+    });
   }
 
   function loadSettings() {
@@ -142,6 +188,7 @@
       $('settings-who').textContent = r[0].operator ? r[0].name : r[0].name + ' (' + r[0].tenant + ')';
       showSettings(r[1]);
       screens(true);
+      if (r[0].operator) loadUsage().catch(function (e) { notice($('settings-notice'), 'error', e.message); });
     });
   }
 
@@ -186,6 +233,7 @@
     var body = {
       provider: $('settings-provider').value,
       model: $('settings-model').value.trim(),
+      anthropicEffort: $('settings-effort').value,
       tenants: textToTenants($('settings-tenants').value),
       allowedOrigins: lines($('settings-origins').value),
       stepLimit: Number($('settings-step-limit').value),
@@ -194,6 +242,7 @@
       tenantDailyMessageLimit: Number($('settings-daily-limit').value),
     };
     if ($('settings-gemini-key').value.trim()) body.geminiApiKey = $('settings-gemini-key').value.trim();
+    if ($('settings-anthropic-key').value.trim()) body.anthropicApiKey = $('settings-anthropic-key').value.trim();
     if ($('settings-key').value.trim()) body.openrouterApiKey = $('settings-key').value.trim();
 
     api('PUT', 'settings', body).then(saved).catch(failed);

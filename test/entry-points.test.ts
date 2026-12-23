@@ -33,7 +33,7 @@ test('both entry points expose the same shared tools; only the documented chat-o
 
   assert.deepEqual(chat.filter((n) => !CHAT_ONLY_TOOLS.includes(n)), stdio);
   assert.deepEqual(chat.filter((n) => CHAT_ONLY_TOOLS.includes(n)), [...CHAT_ONLY_TOOLS].sort());
-  for (const name of ['environment_capabilities', 'platform_knowledge', 'read_file', 'edit_file']) assert.ok(stdio.includes(name), name);
+  for (const name of ['environment_capabilities', 'platform_knowledge', 'find_examples', 'read_knowledge_file', 'read_file', 'edit_file']) assert.ok(stdio.includes(name), name);
 });
 
 test('the chat system prompt names every chat tool and only real ones', () => {

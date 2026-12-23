@@ -45,7 +45,7 @@ function tools() {
 
     return { content: [{ type: 'text', text: String(a + b) }] };
   });
-  t.registerTool('long_output', { description: 'Very long text', inputSchema: {} }, async () => ({ content: [{ type: 'text', text: 'x'.repeat(50_000) }] }));
+  t.registerTool('long_output', { description: 'Very long text', inputSchema: {} }, async () => ({ content: [{ type: 'text', text: 'x'.repeat(5_100_000) }] }));
 
   return { t, runners };
 }
@@ -92,8 +92,8 @@ test("a 'status' event comes before every tool call and never shows the internal
 
   const states = events.filter((o) => o.type === 'status').map((o) => o.text);
   assert.equal(states.length, 2);
-  assert.equal(states[0], 'Working…');
-  assert.equal(states[1], 'Working…');
+  assert.equal(states[0], 'Thinking…');
+  assert.equal(states[1], 'Thinking…');
   assert.ok(states.every((s) => !/add|get_root/.test(s)));
 });
 
@@ -141,14 +141,14 @@ test("step limit: if the model keeps asking for tools it stops after N steps wit
   assert.equal(result.filter((m) => m.role === 'tool').length, 3);
 });
 
-test('a tool result is limited to 20 000 characters for the model and carries a truncation note', async () => {
+test('a tool result is limited to 5 000 000 characters for the model and carries a truncation note', async () => {
   const { llm } = scriptedLlm([toolRequest(call('c1', 'long_output')), reply('ok')]);
   const history = await agentTurn(input(llm).g);
   const result = history[2] as { text: string };
 
-  assert.ok(result.text.length < 20_200);
+  assert.ok(result.text.length < 5_000_200);
   assert.match(result.text, /… truncated/);
-  assert.ok(result.text.startsWith('x'.repeat(20_000)));
+  assert.ok(result.text.startsWith('x'.repeat(5_000_000)));
 });
 
 test('signal abort: the running tool finishes, later ones do not run, AbortError is thrown, the caller history is intact', async () => {
@@ -187,7 +187,7 @@ test('an already aborted signal: the model is never called', async () => {
   assert.equal(requests.length, 0);
 });
 
-test('trimHistory: keeps the last limit messages, never starts with a tool result/half call, starts with a user message', () => {
+test('trimHistory: the last two turns stay whole, older turns shrink to user + final text, the oldest go first', () => {
   const k = (m: string): Message => ({ role: 'user', text: m });
   const a = (id: string): Message => ({ role: 'assistant', text: '', toolCalls: [call(id, 'add')] });
   const s = (id: string): Message => ({ role: 'tool', callId: id, text: '1', error: false });
@@ -195,24 +195,38 @@ test('trimHistory: keeps the last limit messages, never starts with a tool resul
   const all = [k('1'), a('x'), s('x'), last('r1'), k('2'), a('y'), s('y'), last('r2'), k('3'), last('r3')];
 
   assert.deepEqual(trimHistory(all, 100), all);
-  // limit=6: the raw cut starts at k('2') → kept as is
+  // limit=9: turn 1 shrinks to [user, final text]; turns 2 and 3 are whole
+  assert.deepEqual(trimHistory(all, 9), [k('1'), last('r1'), ...all.slice(4)]);
+  // limit=6: turn 1 no longer fits and goes; the last two turns are kept whole
   assert.deepEqual(trimHistory(all, 6), all.slice(4));
-  // limit=7: the raw cut would start at last('r1') → moves forward to k('2')
-  assert.deepEqual(trimHistory(all, 7), all.slice(4));
-  // limit=5: the raw cut would start at a('y') (splitting a call/result pair) → moves to k('3')
-  assert.deepEqual(trimHistory(all, 5), [k('3'), last('r3')]);
-  // limit=4: the raw cut would start at s('y') → moves to k('3')
-  assert.deepEqual(trimHistory(all, 4), [k('3'), last('r3')]);
+  // limit=1: the last two turns are still kept (limit only bounds the older ones)
+  assert.deepEqual(trimHistory(all, 1), all.slice(4));
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.equal(trimHistory(all, n)[0].role, 'user');
 });
 
-test('trimHistory: with no user message in the tail it starts from the last user message (the first message is always user)', () => {
-  const long: Message[] = [{ role: 'user', text: 'start' }];
-  for (let i = 0; i < 10; i++) long.push({ role: 'assistant', text: '', toolCalls: [call(`c${i}`, 'add')] }, { role: 'tool', callId: `c${i}`, text: '1', error: false });
+test('trimHistory: a long tool-heavy turn followed by a short answer keeps the request and the question (regression: "1" lost its context)', () => {
+  const msgs: Message[] = [{ role: 'user', text: 'Mali işler masraf formu, KDV' }];
+  for (let i = 0; i < 23; i++) msgs.push({ role: 'assistant', text: '', toolCalls: [call(`c${i}`, 'add')] }, { role: 'tool', callId: `c${i}`, text: 'x'.repeat(60_000), error: false });
+  msgs.push({ role: 'assistant', text: 'Hangi yapıyı tercih edersiniz?', toolCalls: [] }, { role: 'user', text: '1' });
 
-  const trimmed = trimHistory(long, 4);
-  assert.equal(trimmed[0].role, 'user');
-  assert.equal(trimmed[0].role === 'user' && trimmed[0].text, 'start');
+  const trimmed = trimHistory(msgs, 40);
+  assert.equal(trimmed.length, msgs.length);
+  assert.equal(trimmed[0].role === 'user' && trimmed[0].text, 'Mali işler masraf formu, KDV');
+  assert.equal(trimmed.at(-2)?.role === 'assistant' && (trimmed.at(-2) as { text: string }).text, 'Hangi yapıyı tercih edersiniz?');
+  // the previous turn's tool results are shortened
+  assert.ok(trimmed.every((m) => m.role !== 'tool' || m.text.length < 50_100));
+});
+
+test('trimHistory: inside the current turn only results older than the last steps are shortened; a cancelled older turn is dropped', () => {
+  const msgs: Message[] = [{ role: 'user', text: 'old, cancelled' }, { role: 'assistant', text: '', toolCalls: [call('z', 'add')] }, { role: 'tool', callId: 'z', text: 'r', error: false }, { role: 'user', text: 'now' }];
+  for (let i = 0; i < 10; i++) msgs.push({ role: 'assistant', text: '', toolCalls: [call(`n${i}`, 'add')] }, { role: 'tool', callId: `n${i}`, text: 'y'.repeat(60_000), error: false });
+
+  const trimmed = trimHistory(msgs, 4);
+  assert.equal(trimmed[0].role === 'user' && trimmed[0].text, 'old, cancelled'); // previous turn is always kept
+  const tools = trimmed.filter((m) => m.role === 'tool');
+  assert.equal(tools.filter((m) => m.text.length > 50_100).length, 6);
+  assert.equal(tools.filter((m) => m.text.length <= 50_100).length, tools.length - 6);
+  assert.deepEqual(trimHistory([{ role: 'user', text: 'a' }, { role: 'user', text: 'b' }, { role: 'user', text: 'c' }], 1), [{ role: 'user', text: 'b' }, { role: 'user', text: 'c' }]);
 });
 
 test('agentTurn: the history limit applies (the model only sees the trimmed history)', async () => {
@@ -294,4 +308,141 @@ test('after five file reads in one turn the tool result carries a reminder to us
 
   assert.equal(results.length, 7);
   assert.deepEqual(results.map((x) => /describe_form/.test(x)), [false, false, false, false, false, true, true]);
+});
+
+test('a reply that announces a write tool without calling it is nudged once; a question to the user is not', async () => {
+  const { llm, requests } = scriptedLlm([reply('Şimdi push_process çağrısını gönderiyorum.'), reply('Gerekli dosya çok büyük, gönderemedim.')]);
+  const { g, events } = input(llm);
+  const result = await agentTurn(g);
+
+  assert.equal(requests.length, 2);
+  assert.equal(result[2].role, 'user');
+  assert.match((result[2] as { text: string }).text, /Call the tool now/);
+  assert.equal(events.filter((e) => e.type === 'done').length, 1, 'only the final reply ends the turn');
+
+  const asking = scriptedLlm([reply('push_process ile göndereyim mi?')]);
+  await agentTurn(input(asking.llm).g);
+  assert.equal(asking.requests.length, 1);
+
+  for (const promise of ['Süreç dosyasını hazırlayıp göndereceğim (push). İşleme başlıyorum.', 'I will push the file now.']) {
+    const p = scriptedLlm([reply(promise), reply('Gönderemedim: dosya çok büyük.')]);
+    await agentTurn(input(p.llm).g);
+    assert.equal(p.requests.length, 2, promise);
+  }
+
+  for (const plain of ['Bunu bilmiyorum.', 'Değişiklik tamamlandı ve kaydedildi.']) {
+    const p = scriptedLlm([reply(plain)]);
+    await agentTurn(input(p.llm).g);
+    assert.equal(p.requests.length, 1, plain);
+  }
+
+  const stubborn = scriptedLlm([reply('push_process çağırıyorum.')]);
+  await agentTurn(input(stubborn.llm).g);
+  assert.equal(stubborn.requests.length, 2, 'a second promise ends the turn: one nudge per turn');
+});
+
+test('after save_process the model is asked once to read back what the server kept; verifying first, or no save, needs no nudge', async () => {
+  const withTools = (llm: LlmClient) => {
+    const g = input(llm).g;
+
+    for (const name of ['save_process', 'pull_process']) g.tools.registerTool(name, { description: name, inputSchema: {} }, async () => ({ content: [{ type: 'text', text: 'ok' }] }));
+
+    return { ...g, approve: async () => true };
+  };
+
+  const lazy = scriptedLlm([toolRequest(call('1', 'save_process')), reply('Kaydedildi.'), reply('Doğrulandı.')]);
+  await agentTurn(withTools(lazy.llm));
+  assert.equal(lazy.requests.length, 3);
+  assert.match((lazy.requests[2].messages.at(-1) as { text: string }).text, /did not read back/);
+
+  const careful = scriptedLlm([toolRequest(call('1', 'save_process')), toolRequest(call('2', 'pull_process')), reply('Kaydedildi ve doğrulandı.')]);
+  await agentTurn(withTools(careful.llm));
+  assert.equal(careful.requests.length, 3);
+
+  const nothing = scriptedLlm([reply('Merhaba.')]);
+  await agentTurn(withTools(nothing.llm));
+  assert.equal(nothing.requests.length, 1);
+});
+
+/** Runs a turn with a fake work_item_action that answers from `outcomes` in order (an Error = a failed call). */
+async function repeatedActions(outcomes: Array<string | Error>, actions: string[] = []) {
+  const { llm, requests } = scriptedLlm([
+    ...outcomes.map((_, i) => toolRequest(call(`w${i}`, 'work_item_action', { action: actions[i] ?? 'Send' }), call(`a${i}`, 'add', { a: 1, b: 1 }))),
+    reply('Finished.'),
+  ]);
+  const { g, events } = input(llm);
+  let order = 0;
+  g.tools.registerTool('work_item_action', { description: 'x', inputSchema: { action: z.string() } }, async () => {
+    const outcome = outcomes[order++];
+
+    return outcome instanceof Error ? { content: [{ type: 'text', text: outcome.message }], isError: true } : { content: [{ type: 'text', text: outcome }] };
+  });
+
+  const messages = await agentTurn({ ...g, approve: async () => true });
+
+  return { messages, requests, last: events.at(-1)! };
+}
+
+const reminders = (messages: Array<{ role: string; text: string }>): number => messages.filter((m) => m.role === 'tool' && /Reminder: this is the same error/.test(m.text)).length;
+
+test('repeated error: the turn goes on; from the 3rd time the result reminds the model to change its approach', async () => {
+  // Other tools succeed in between and the ids in the message differ: still the same error.
+  const { messages, requests, last } = await repeatedActions([1, 2, 3, 4, 5].map((n) => new Error(`commit: item 622f0bdd-3719-446f-8472-301b9058d58${n} (line ${n}): undefined cannot be converted`)));
+
+  assert.equal(requests.length, 6);
+  assert.equal(last.text, 'Finished.');
+  assert.equal(reminders(messages), 3);
+});
+
+test('repeated error: different errors, the write-spacing wait and a success of the same action give no reminder', async () => {
+  const wait = (n: number) => new Error(`To spare the server, write operations are at least 5 seconds apart; try again in ${n} s (wait).`);
+  const same = new Error('No participant');
+
+  for (const outcomes of [[new Error('a'), new Error('b'), new Error('c'), new Error('d')], [wait(1), wait(2), wait(1), wait(3)], [same, same, 'ok', same, same]]) {
+    const { messages, last } = await repeatedActions(outcomes);
+
+    assert.equal(last.text, 'Finished.');
+    assert.equal(reminders(messages), 0);
+  }
+});
+
+test('repeated error: a success of another action does not reset the count of the failing one', async () => {
+  const same = new Error('No participant');
+  const { messages } = await repeatedActions([same, 'ok', same, 'ok', same], ['Invite', 'Send', 'Invite', 'Send', 'Invite']);
+
+  assert.equal(reminders(messages), 1);
+});
+
+test('repeated error: equal errors of parallel calls in one step count once (the model has not seen them yet)', async () => {
+  const bad = (step: number) => toolRequest(...[1, 2, 3].map((n) => call(`${step}-${n}`, 'missing_tool')));
+  const { llm, requests } = scriptedLlm([bad(1), bad(2), reply('Gave up.')]);
+  const { g, events } = input(llm);
+  await agentTurn(g);
+
+  assert.equal(requests.length, 3);
+  assert.equal(events.at(-1)!.text, 'Gave up.');
+});
+
+test('append-only model: a short history is sent once, not twice (regression: the turn was duplicated and never cached)', async () => {
+  let n = 0;
+  const { llm, requests } = scriptedLlm([() => (++n < 5 ? toolRequest(call(`c${n}`, 'add', { a: 1, b: 2 })) : reply('done'))]);
+
+  await agentTurn(input({ ...llm, appendOnly: true }, { historyLimit: 40 }).g);
+
+  assert.deepEqual(requests.map((r) => r.messages.length), [1, 3, 5, 7, 9]);
+  for (let i = 1; i < requests.length; i++) assert.deepEqual(requests[i].messages.slice(0, requests[i - 1].messages.length), requests[i - 1].messages);
+});
+
+test('append-only model: inside a turn every request extends the previous one, and the raw content comes back', async () => {
+  const native = { provider: 'anthropic' as const, content: [{ type: 'thinking', thinking: '', signature: 's' }] };
+  let n = 0;
+  const { llm, requests } = scriptedLlm([() => (++n < 8 ? { ...toolRequest(call(`c${n}`, 'add', { a: 1, b: 2 })), native } : reply('done'))]);
+  const history: Message[] = Array.from({ length: 6 }, (_, i): Message[] => [{ role: 'user', text: `q${i}` }, { role: 'assistant', text: `a${i}`, toolCalls: [] }]).flat();
+
+  await agentTurn(input({ ...llm, appendOnly: true }, { history, historyLimit: 10 }).g);
+
+  assert.equal(requests.length, 8);
+  for (let i = 1; i < requests.length; i++) assert.deepEqual(requests[i].messages.slice(0, requests[i - 1].messages.length), requests[i - 1].messages);
+  assert.ok(requests[0].messages.length <= 10, 'trimmed once, at the start of the turn');
+  assert.deepEqual((requests[1].messages.at(-2) as { native?: unknown }).native, native);
 });

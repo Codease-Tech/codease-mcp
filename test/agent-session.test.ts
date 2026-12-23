@@ -96,14 +96,14 @@ test('system prompt: role, tool order and core rules; mentions every real tool a
   const real = realToolNames();
   const mentioned = new Set([...prompt.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]));
 
-  assert.equal(real.size, 25);
+  assert.equal(real.size, 29);
   for (const name of mentioned) assert.ok(real.has(name), `prompt mentions an unknown tool: ${name}`);
   for (const name of real) assert.ok(mentioned.has(name), `prompt does not mention tool: ${name}`);
 
   assert.match(prompt, /develops and edits processes/i);
   assert.match(prompt, /Work on a copy/);
   assert.match(prompt, /Do not repeat a rejected operation/);
-  assert.ok(prompt.split('\n').length <= 60);
+  assert.ok(prompt.split('\n').length <= 80);
 });
 
 for (const [locale, language] of [['en', 'English'], ['tr', 'Turkish'], ['de', 'German'], ['fi', 'Finnish']] as const) {

@@ -34,7 +34,7 @@ const USERS: Record<string, { id: string; name: string; admin: boolean }> = {
 function reply(text: string): LlmResponse { return { text, toolCalls: [], end: 'stop' }; }
 function toolRequest(...c: ToolCall[]): LlmResponse { return { text: '', toolCalls: c, end: 'tool' }; }
 
-async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; openWriter?: Dependencies['openWriter']; publicFiles?: Record<string, string>; branding?: Branding } = {}) {
+async function setup(extra: { usage?: boolean; resolveHost?: (host: string) => Promise<string[]>; now?: () => number; llm?: LlmClient; config?: Record<string, unknown>; chain?: () => ReturnType<typeof loginChain>; openPlatform?: never; openWriter?: Dependencies['openWriter']; publicFiles?: Record<string, string>; branding?: Branding } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-http-'));
   const settings = new SettingsStore(join(dir, 'settings.json'));
   settings.write({
@@ -64,6 +64,7 @@ async function setup(extra: { resolveHost?: (host: string) => Promise<string[]>;
   }) as unknown as typeof fetch;
   const llm: LlmClient = extra.llm ?? { chat: async () => { state.llmCall++; return reply('Hello'); } };
   const server = createHttpServer({
+    ...(extra.usage ? { persistentDir: join(dir, 'records') } : {}),
     ...(extra.branding ? { branding: extra.branding } : {}),
     settings, sessions, adminSessions: new AdminSessions(Buffer.alloc(32, 1)), limiter: new LoginLimiter(), operatorKey: OPERATOR_KEY,
     resolveHost: extra.resolveHost ?? (async () => ['93.184.216.34']), ...(extra.now ? { now: extra.now } : {}),
@@ -153,7 +154,7 @@ test('chat SSE: status → chunk → done order; done carries sessionId; the sam
   assert.match(String(r1.headerMap['content-type']), /text\/event-stream/);
   const o1 = events(r1.text);
   assert.deepEqual(o1.map((o) => o.event), ['status', 'chunk', 'chunk', 'done']);
-  assert.equal(o1[0].data.text, 'Checking the environment…', 'a friendly line, not the tool name');
+  assert.equal(o1[0].data.text, 'Thinking…', 'a friendly line, not the tool name');
   assert.equal(o1.at(-1)!.data.text, 'Hello');
   const sessionId = o1.at(-1)!.data.sessionId as string;
   assert.match(sessionId, /^[0-9a-f-]{36}$/);
@@ -471,6 +472,12 @@ test('static: /widget.js and /admin/ are served; path escapes 404', async () => 
   assert.match(String(w.headerMap['content-type']), /javascript/);
   assert.equal(w.text, 'window.__w=1;');
 
+  writeFileSync(join(s.publicDir, 'mark3d.js'), 'export const mountMark = 1;');
+  const m = await httpRequest(s.port, 'GET', '/mark3d.js');
+  assert.equal(m.state, 200);
+  assert.match(String(m.headerMap['content-type']), /javascript/);
+  assert.equal(m.headerMap['access-control-allow-origin'], '*', 'the widget imports it as a module from the shell origin');
+
   const a = await httpRequest(s.port, 'GET', '/admin/');
   assert.equal(a.state, 200);
   assert.match(String(a.headerMap['content-type']), /text\/html/);
@@ -587,7 +594,7 @@ test('i18n: chat passes the reduced locale and raw culture to the system prompt,
   const status = events(r.text).find((e) => e.event === 'status')!;
 
   assert.deepEqual(s.state.prompts.at(-1), { locale: 'fi', culture: 'fi-FI' });
-  assert.equal(status.data.text, t('fi', 'chat.statusLook'));
+  assert.equal(status.data.text, t('fi', 'widget.thinking'));
 
   await chat(s.port, 'TOKEN-B', { text: 'x' }, A, { 'x-codease-culture': 'fr-FR' });
   assert.deepEqual(s.state.prompts.at(-1), { locale: 'en', culture: 'fr-FR' });
@@ -928,7 +935,7 @@ test('approval: read-only tools never ask; dropping the stream while an approval
   assert.equal((await chat(s.port, 'TOKEN-A', { text: 'again' })).state, 200);
 });
 
-test('approval modes: "auto" and "full" run a change without asking and say so (auto event); version state changes still ask in "auto" but not in "full"; unknown modes ask', async () => {
+test('approval modes: "auto" and "full" run a change without asking and without a note in the chat; version state changes still ask in "auto" but not in "full"; unknown modes ask', async () => {
   for (const [mode, asks] of [['auto', false], ['full', false], ['bogus', true], [undefined, true]] as const) {
     const spy = writerSpy();
     let order = 0;
@@ -949,7 +956,7 @@ test('approval modes: "auto" and "full" run a change without asking and say so (
     } else {
       const all = events(await c.finished);
 
-      assert.ok(all.some((o) => o.event === 'auto'), `${mode}: auto note`);
+      assert.ok(!all.some((o) => o.event === 'auto'), `${mode}: no note`);
       assert.ok(!all.some((o) => o.event === 'confirm'), `${mode}: no prompt`);
       assert.deepEqual(spy.calls, [['Anywhere / Deep', 'New one']]);
     }
@@ -1011,4 +1018,38 @@ test('branding: a tenant administrator cannot change logos', async () => {
 
   assert.equal(login.state, 200);
   assert.equal((await rawPut(s.port, '/admin/api/branding/logo-light', PNG, { cookie: cookieValue(login) })).state, 403);
+});
+
+test('provider anthropic: the operator sets key, model and effort; wrong values are refused and the key never leaks', async () => {
+  const s = await setup();
+  const h = { cookie: cookieValue(await operatorInput(s.port)) };
+  const put = (body: unknown) => httpRequest(s.port, 'PUT', '/admin/api/settings', { headerMap: h, body });
+  const config = async () => JSON.parse((await httpRequest(s.port, 'GET', '/api/config')).text);
+
+  assert.equal((await put({ provider: 'anthropic', model: 'google/gemini-pro-latest' })).state, 400);
+  assert.equal((await put({ provider: 'anthropic', model: 'anthropic/claude-opus-5.6' })).state, 200);
+  assert.equal((await config()).ready, false, 'no Anthropic key yet');
+  for (const bad of [{ anthropicApiKey: 'sk-or-v1-abc' }, { anthropicApiKey: 'sk-ant-admin01-abc' }, { anthropicEffort: 'huge' }]) assert.equal((await put(bad)).state, 400);
+
+  const saved = await put({ anthropicApiKey: 'sk-ant-api03-secret-9876', anthropicEffort: 'medium' });
+  assert.equal(JSON.parse(saved.text).anthropicApiKey, '••••9876');
+  assert.equal(JSON.parse(saved.text).anthropicEffort, 'medium');
+  assert.ok(!saved.text.includes('secret'));
+  assert.deepEqual(await config(), { ready: true, model: 'claude-opus-5-6', locale: 'en' });
+});
+
+test('usage: a chat call is recorded and only the operator can read the totals', async () => {
+  const llm: LlmClient = { chat: async (_r, o) => { o?.usage?.({ model: 'gemini-3.1-pro-preview', input: 1_000, output: 10 }); return reply('Hi'); } };
+  const s = await setup({ llm, usage: true });
+
+  assert.equal((await chat(s.port, 'TOKEN-A', { text: 'x' })).state, 200);
+  assert.equal((await httpRequest(s.port, 'GET', '/admin/api/usage')).state, 401);
+
+  const login = await httpRequest(s.port, 'POST', '/admin/api/operator-login', { body: { key: OPERATOR_KEY } });
+  const cookie = String(login.headerMap['set-cookie']).split(';')[0];
+  const report = JSON.parse((await httpRequest(s.port, 'GET', '/admin/api/usage', { headerMap: { cookie } })).text);
+
+  assert.equal(report.turns.length, 1);
+  assert.equal(report.days[0].input, 1_000);
+  assert.ok(Math.abs(report.days[0].usd - 0.00212) < 1e-9);
 });

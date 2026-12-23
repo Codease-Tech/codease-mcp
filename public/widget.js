@@ -35,7 +35,7 @@
   }
 
   var CSS =
-    ':host{all:initial}*{box-sizing:border-box}[hidden]{display:none!important}' +
+    ':host{all:initial;display:block;width:100%;height:100%;min-height:0}*{box-sizing:border-box}[hidden]{display:none!important}' +
     '.shell{--sheet:#fff;--paper:#f0f4f9;--hover:#e3e8ef;--ink:#1f1f1f;--ink-weak:#5f6368;--line:#c9cdd2;--blue:#0b57d0;--blue-deep:#0842a0;--blue-tint:#d3e3fd;--on-blue:#fff;--on-tint:#041e49;--bubble:#e9eef6;--red:#b3261e;--red-tint:#fceeee;--warn:#7a4d00;--warn-tint:#fff4dc;--g1:#4285f4;--g2:#9b72cb;--g3:#d96570;' +
     'height:100%;display:flex;flex-direction:column;color-scheme:light;font:400 15px/1.65 "Google Sans Text","Google Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--sheet);-webkit-font-smoothing:antialiased}' +
     '.shell[data-theme="dark"]{--sheet:#131314;--paper:#1e1f20;--hover:#333537;--ink:#e3e3e3;--ink-weak:#9aa0a6;--line:#444746;--blue:#a8c7fa;--blue-deep:#d3e3fd;--blue-tint:#1f3760;--on-blue:#062e6f;--on-tint:#d3e3fd;--bubble:#333537;--red:#f2b8b5;--red-tint:#3a2020;--warn:#ffd98a;--warn-tint:#3a2f14;color-scheme:dark}' +
@@ -44,6 +44,7 @@
     '.main[data-apps="collapsed"]{grid-template-columns:72px minmax(0,1fr)}' +
     '.chat{position:relative;min-height:0;display:flex;flex-direction:column}' +
     '.chat>*{width:100%;max-width:680px;margin-inline:auto}' +
+    '.chat>.messages{max-width:none;margin-inline:0}' +
     '.apps{min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;background:var(--paper);padding:0 12px}' +
     '.apps-head{position:sticky;top:0;z-index:1;flex:none;height:88px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 0 24px 12px;background:var(--paper)}' +
     '.brand{display:inline-flex;align-items:center;min-width:0}.brand-logo{display:block;height:22px;width:auto}.brand-logo.for-dark{display:none}' +
@@ -87,14 +88,17 @@
     '.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--on-blue)}.btn.primary:hover{background:var(--blue-deep);border-color:var(--blue-deep)}' +
     '.confirm .result{font-size:13px}' +
     '.hero{display:none;text-align:center;font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.01em;padding:0 16px 4px;margin-block:0;background:linear-gradient(90deg,var(--g1) 10%,var(--g2) 50%,var(--g3) 90%);-webkit-background-clip:text;background-clip:text;color:transparent}' +
-    '.composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:4px 8px;margin-bottom:16px;padding:10px 12px 10px 20px;border-radius:28px;background:var(--paper);width:calc(100% - 32px)}' +
+    '.hero-mark{display:none;width:min(432px,64vw,48vh);height:auto;aspect-ratio:9/8;margin:0 auto -24px}.hero-mark canvas,.hero-mark svg{display:block;width:100%;height:100%}.hero-mark .mark-fallback{padding:28px 40px}' +
+    '.chat>.composer{max-width:none;margin-inline:24px;width:auto}' +
+    '.composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"field field field" "hint mode send";align-items:center;gap:0 8px;margin-bottom:20px;padding:14px 14px 12px 20px;border-radius:24px;background:var(--sheet);border:1px solid var(--line);box-shadow:0 4px 24px rgba(80,70,200,.10)}' +
+    '.composer textarea{grid-area:field}.composer .hint{grid-area:hint;font-size:13px;color:var(--ink-weak);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.composer .mode{grid-area:mode}.composer .send{grid-area:send}' +
     'textarea{border:0;background:transparent;color:inherit;resize:none;font:inherit;font-size:16px;line-height:1.5;padding:8px 0;min-height:40px;max-height:180px;outline:none}' +
     'textarea::placeholder{color:var(--ink-weak)}' +
     '.send{width:40px;height:40px;border:0;border-radius:50%;background:var(--blue);color:var(--on-blue);display:grid;place-items:center;cursor:pointer}' +
     '.send:hover{background:var(--blue-deep)}.send[disabled]{opacity:.4;cursor:default}' +
-    '.shell[data-empty="true"] .chat{justify-content:center;gap:20px;padding-bottom:56px}' +
-    '.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages{display:none}' +
-    '.shell[data-empty="true"] .composer{margin-bottom:0}' +
+    '.shell[data-empty="true"] .chat{gap:20px}' +
+    '.shell[data-empty="true"] .hero-mark{margin-top:auto}.shell[data-empty="true"] .hero{margin-bottom:auto}' +
+    '.shell[data-empty="true"] .hero-mark{display:block}.shell[data-empty="true"] .hero{display:block}.shell[data-empty="true"] .messages{display:none}' +
     ':focus-visible{outline:2px solid var(--blue);outline-offset:2px}' +
     'textarea:focus,textarea:focus-visible{outline:none}' +
     '.composer:focus-within{box-shadow:inset 0 0 0 1px var(--line)}' +
@@ -305,6 +309,8 @@
     var list = el('div', 'messages');
     list.setAttribute('role', 'log');
     list.setAttribute('aria-live', 'polite');
+    var heroMark = el('div', 'hero-mark');
+    heroMark.setAttribute('aria-hidden', 'true');
     var hero = el('h1', 'hero', text.hero);
     var composer = el('form', 'composer');
     var input = document.createElement('textarea');
@@ -327,15 +333,17 @@
     var modeKey = 'codease-mcp:approval-mode';
     var modeStored = null;
     try { modeStored = localStorage.getItem(modeKey); } catch (e) { /* storage disabled */ }
-    mode.value = modeStored === 'auto' || modeStored === 'full' ? modeStored : 'ask';
+    mode.value = modeStored === 'ask' || modeStored === 'auto' || modeStored === 'full' ? modeStored : 'full';
     mode.title = text.modeLabel;
     mode.addEventListener('change', function () {
       try { localStorage.setItem(modeKey, mode.value); } catch (e) { /* storage disabled */ }
     });
     composer.appendChild(input);
+    composer.appendChild(el('span', 'hint', text.hint));
     composer.appendChild(mode);
     composer.appendChild(push);
     chat.appendChild(list);
+    chat.appendChild(heroMark);
     chat.appendChild(hero);
     chat.appendChild(composer);
     chat.appendChild(opener);
@@ -423,13 +431,24 @@
       if (busy) return;
       resetChat();
       current = c;
-      carry = c.messages.slice(-12);
-      c.messages.forEach(function (m) { append(m.role === 'user' ? 'user' : 'assistant', m.text); });
+      carry = c.messages.filter(function (m) { return m.role !== 'auto'; }).slice(-12);
+      c.messages.forEach(function (m) {
+        if (m.role !== 'auto') append(m.role === 'user' ? 'user' : 'assistant', m.text);
+      });
       renderChats();
       if (narrow) setCollapsed(true, false);
     }
 
-    function setEmpty(empty) { root.setAttribute('data-empty', empty ? 'true' : 'false'); }
+    // The rotating 3D C mark of the empty chat (mark3d.js, same file as the assistant's): loaded on first display, stopped while messages are shown.
+    var markReady = null;
+    function markOf(on) {
+      if (!on && !markReady) return;
+      if (!markReady) {
+        markReady = Promise.resolve().then(function () { return import(base + '/mark3d.js'); }).then(function (m) { return m.mountMark(heroMark); }).catch(function () { return null; });
+      }
+      markReady.then(function (mark) { if (mark) { if (on) mark.start(); else mark.stop(); } });
+    }
+    function setEmpty(empty) { root.setAttribute('data-empty', empty ? 'true' : 'false'); markOf(empty); }
 
     function openUrl(url) { if (ctx.open) ctx.open(url); }
 
@@ -449,7 +468,7 @@
     }
 
     /** Shows the assistant's pending CodEase change with Approve / Decline; the answer goes to POST /api/confirm. */
-    function askConfirm(data) {
+    function askConfirm(data, answered) {
       setEmpty(false);
       var box = el('div', 'confirm');
       box.appendChild(el('b', '', text.confirmTitle));
@@ -494,6 +513,7 @@
           if (!res.ok) return res.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.message || text.requestFailed.replace('{status}', String(res.status))); });
           box.textContent = '';
           box.appendChild(el('div', 'result', (approve ? text.approved : text.declined).replace('{tool}', data.tool)));
+          answered();
         }).catch(function (e) {
           yes.disabled = false;
           no.disabled = false;
@@ -505,20 +525,29 @@
       no.addEventListener('click', function () { answer(false); });
     }
 
+    // The one progress line of a running turn; always the last item of the list.
+    function showThinking(state) {
+      if (state.done) return;
+      if (!state.line) state.line = el('div', 'status', text.thinking);
+      list.appendChild(state.line);
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function hideThinking(state) {
+      if (state.line && state.line.parentNode) state.line.parentNode.removeChild(state.line);
+    }
+
     function handleEvent(event, data, state) {
       if (event === 'status') {
-        if (!state.line) state.line = el('div', 'status');
-        state.line.textContent = data.text;
-        list.appendChild(state.line);
+        showThinking(state);
       } else if (event === 'confirm') {
-        askConfirm(data);
-      } else if (event === 'auto') {
-        setEmpty(false);
-        list.appendChild(el('div', 'note', text.autoApproved.replace('{title}', data.title || data.tool)));
+        hideThinking(state); // waiting for the user, not thinking
+        askConfirm(data, function () { showThinking(state); });
       } else if (event === 'chunk') {
         state.raw += data.text;
         if (!state.bubble) state.bubble = append('assistant', state.raw);
         else renderRich(state.bubble, state.raw, openUrl, text.openInCodease);
+        showThinking(state);
       } else if (event === 'done') {
         if (!state.bubble) state.bubble = append('assistant', data.text);
         else renderRich(state.bubble, data.text, openUrl, text.openInCodease);
@@ -577,6 +606,7 @@
       setBusy(true);
       abortController = new AbortController();
       var state = { line: null, bubble: null, raw: '', done: false };
+      showThinking(state);
 
       Promise.resolve(ctx.getToken()).then(function (token) {
         if (!token) throw new Error(text.noToken);
@@ -597,7 +627,8 @@
         if (e && e.name === 'AbortError') return;
         append('error', (e && e.message) || text.connectionError);
       }).then(function () {
-        if (state.line && state.line.parentNode) state.line.parentNode.removeChild(state.line);
+        state.done = true;
+        hideThinking(state);
         setBusy(false);
         input.focus();
       });
@@ -613,6 +644,7 @@
     });
     newChat.addEventListener('click', function () { resetChat(); if (narrow) setCollapsed(true, false); });
     renderChats();
+    markOf(true);
   }
 
   function unmount() {

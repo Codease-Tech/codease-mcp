@@ -63,7 +63,7 @@ function fakeDom() {
     attributes: Record<string, string> = {};
     listeners: Record<string, Array<(e: unknown) => void>> = {};
     constructor(readonly tag: string) {}
-    appendChild(child: Node) { child.parentNode = this; this.children.push(child); return child; }
+    appendChild(child: Node) { child.parentNode?.removeChild(child); child.parentNode = this; this.children.push(child); return child; }
     removeChild(child: Node) { this.children = this.children.filter((c) => c !== child); return child; }
     setAttribute(name: string, value: string) { this.attributes[name] = value; }
     addEventListener(type: string, fn: (e: unknown) => void) { (this.listeners[type] ??= []).push(fn); }
@@ -74,13 +74,15 @@ function fakeDom() {
   return { Node, document: { currentScript: null, createElement: (tag: string) => new Node(tag), createElementNS: (_ns: string, tag: string) => new Node(tag), createTextNode: (text: string) => { const n = new Node('#text'); n.textContent = text; return n; } } };
 }
 
-function loadWidget() {
+function loadWidget(respond?: () => unknown) {
   const dom = fakeDom();
   const registered: Array<{ id: string; mount: (root: unknown, ctx: unknown) => void; init: (ctx: unknown) => void }> = [];
   const requests: Array<{ url: string; headers: Record<string, string> }> = [];
   const window = { CodeaseShell: { register: (m: (typeof registered)[number]) => registered.push(m) } };
   const fetch = (url: string, init: { headers: Record<string, string> }) => {
     requests.push({ url, headers: init.headers });
+
+    if (respond) return Promise.resolve(respond());
 
     return Promise.resolve({ ok: false, status: 418, json: () => Promise.resolve({}) });
   };
@@ -176,4 +178,32 @@ test('admin HTML: every data-i18n key exists in the catalog', () => {
 
   assert.ok(keys.length > 15);
   for (const key of keys) assert.ok(`adminUi.${key}` in en, key);
+});
+
+test('widget: a running turn shows only "Thinking…" (from the send on, always last), action notes are ignored, and it disappears at the end', async () => {
+  let push!: (chunk: string | null) => void;
+  const queue: Array<Promise<{ done: boolean; value?: Uint8Array }>> = [];
+  const next = () => queue.push(new Promise((resolve) => { push = (chunk) => { if (chunk !== null) next(); resolve(chunk === null ? { done: true } : { done: false, value: new TextEncoder().encode(chunk) }); }; }));
+  next();
+  const { dom, module } = loadWidget(() => ({ ok: true, body: { getReader: () => ({ read: () => queue.shift() }) } }));
+  const root = new dom.Node('shadow-root');
+  module.mount(root, ctxFor('tr', 'tr-TR'));
+
+  const send = async (chunk: string | null) => { push(chunk); await new Promise((r) => setTimeout(r, 5)); };
+  const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const lines = () => root.all().filter((n) => n.className === 'status');
+
+  root.all().find((n) => n.tag === 'textarea')!.value = 'merhaba';
+  for (const fn of root.all().find((n) => n.tag === 'form')!.listeners.submit) fn({ preventDefault() {} });
+  assert.deepEqual(lines().map((n) => n.textContent), ['Düşünüyor…'], 'shown right after sending');
+  await new Promise((r) => setTimeout(r, 5));
+
+  await send(sse('auto', { label: 'Süreç sunucuya gönderildi' }) + sse('status', { text: 'Başka metin' }) + sse('chunk', { text: 'Bakıyorum' }));
+  assert.deepEqual(lines().map((n) => n.textContent), ['Düşünüyor…']);
+  assert.equal(lines()[0].parentNode!.children.at(-1), lines()[0], 'stays below the text');
+  assert.ok(!root.all().some((n) => n.textContent.includes('sunucuya gönderildi')));
+
+  await send(sse('done', { text: 'Bitti', sessionId: 's' }));
+  await send(null);
+  assert.equal(lines().length, 0);
 });

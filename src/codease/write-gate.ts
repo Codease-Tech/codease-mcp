@@ -3,7 +3,7 @@ import type { RpcTransport } from './rpc.ts';
 
 /**
  * Every call that may reach the server in phase 2 ("service/method", lower case).
- * Deleting/copying versions, processes or folders and changing permissions are DELIBERATELY absent:
+ * Creating a folder is allowed (create_folder, only inside the folders open for writing); deleting/copying versions, processes or folders and changing permissions are DELIBERATELY absent:
  * no tool makes these calls, and even if one were written by mistake it is rejected here without touching the network.
  * changeState passes only with state: "Active" (activate_version), "Archived" (archive_version) or "TestMode" (set_version_test).
  * Starting a work item (initiateByProcess) and work item actions (getRenderInfo, commit) are called only for processes in a write-enabled folder.
@@ -16,6 +16,7 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'processes/get',
   'processversions/get',
   // write
+  'folders/create',
   'processes/create',
   'processversions/createversion',
   'processversions/editgraph',

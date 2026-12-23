@@ -9,12 +9,14 @@
     "typecheck": "tsc --noEmit",
     "server": "tsx src/server.ts",
     "login": "tsx src/login.ts",
-    "agent": "tsx src/agent/main.ts"
+    "agent": "tsx src/agent/main.ts",
+    "agent:local": "tsx --env-file=.env src/agent/main.ts"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@xmldom/xmldom": "^0.9.12",
     "tsx": "^4.23.15",

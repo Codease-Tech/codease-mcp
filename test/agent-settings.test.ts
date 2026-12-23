@@ -18,6 +18,8 @@ test('without a file the defaults are returned and no file is created', () => {
     provider: 'openrouter',
     openrouterApiKey: '',
     geminiApiKey: '',
+    anthropicApiKey: '',
+    anthropicEffort: 'high',
     model: 'anthropic/claude-sonnet-5.5',
     tenants: [],
     allowedOrigins: [],
@@ -81,7 +83,7 @@ test('masked: hides the key (only the last 4 characters), empty stays empty; oth
   assert.ok(!JSON.stringify(m).includes('abcdef'));
   assert.equal(m.model, 'anthropic/claude-sonnet-5.5');
 
-  d.write({ openrouterApiKey: 'short' });
+  d.write({ openrouterApiKey: 'sk-or-1' });
   assert.equal(d.masked().openrouterApiKey, '••••');
 });
 
@@ -118,7 +120,7 @@ test('an invalid address/limit/origin is rejected (400) and the file is unchange
     { tenants: [{ address: 'http://remote.example.com', writeEnabled: true }] },
     { tenants: [{ address: 'https://x.io/app/', writeEnabled: true }] },
     { tenants: [{ address: 'this is not an address', writeEnabled: true }] },
-    { stepLimit: 0 }, { stepLimit: 101 }, { stepLimit: 2.5 },
+    { stepLimit: 0 }, { stepLimit: 201 }, { stepLimit: 2.5 },
     { historyLimit: 3 }, { historyLimit: 201 },
     { sessionMinutes: 4 }, { sessionMinutes: 1441 },
     { allowedOrigins: ['not-an-origin'] }, { allowedOrigins: ['javascript:alert(1)'] },
@@ -198,4 +200,28 @@ test('read is lenient: entries an older version accepted but the new rules rejec
   const a = new SettingsStore(file).read();
   assert.deepEqual(a.tenants.map((k) => k.address), ['https://a.codease.io/']);
   assert.deepEqual(a.allowedOrigins, ['https://portal.example.com']);
+});
+
+test('write: text pasted into a key field is refused, the current key stays and the value is not echoed', () => {
+  const d = new SettingsStore(join(newDir(), 'settings.json'));
+  d.write({ openrouterApiKey: 'sk-or-v1-abcdef1234', geminiApiKey: 'AIzaGoodKey' });
+
+  const pasted = 'Süreç tasarımı için **ilk tercih**: panelden geç';
+
+  for (const partial of [{ openrouterApiKey: pasted }, { openrouterApiKey: 'AIzaGoodKey' }, { openrouterApiKey: 'sk-or-v1-ab cd' }, { geminiApiKey: pasted }, { geminiApiKey: 'sk-ant-api03-abc' }]) {
+    assert.throws(() => d.write(partial), (e: Error & { status?: number }) => e.status === 400 && !e.message.includes('tercih') && !e.message.includes('GoodKey'));
+  }
+
+  assert.equal(d.read().openrouterApiKey, 'sk-or-v1-abcdef1234');
+  assert.equal(d.read().geminiApiKey, 'AIzaGoodKey');
+});
+
+test('read: a stored value that is not a key counts as no key, and a real key can be saved over it', () => {
+  const file = join(newDir(), 'settings.json');
+  writeFileSync(file, JSON.stringify({ openrouterApiKey: 'bu bir anahtar değil' }));
+  const d = new SettingsStore(file);
+
+  assert.equal(d.masked().openrouterApiKey, '');
+  d.write({ openrouterApiKey: 'sk-or-v1-abcdef1234' });
+  assert.equal(d.masked().openrouterApiKey, '••••1234');
 });

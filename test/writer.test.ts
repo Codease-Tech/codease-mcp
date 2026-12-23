@@ -985,3 +985,21 @@ test('workItemAction: a top-level row can be marked deleted with its own "@State
 
   assert.equal(data, '<form Id="d"><Settings><Companies><Company State="Deleted"><Id>c9</Id></Company></Companies></Settings></form>');
 });
+
+test('push: a debugging throw is refused before the server is touched; one the saved version already has is not blamed on the change', async () => {
+  const bad = XML.replace(/(<PreWork>\s*<Content>)[\s\S]*?(<\/Content>)/, "$1<![CDATA[throw 'x';]]>$2");
+
+  assert.notEqual(bad, XML);
+
+  for (const [serverXml, refused] of [[XML, true], [bad, false]] as const) {
+    const { writer, record, file } = setup({ serverXml });
+    const path = file('v2');
+
+    writeFileSync(path, bad);
+
+    if (refused) {
+      await assert.rejects(writer.push('v2', path), /Not pushed[\s\S]*always runs/);
+      assert.equal(record.some((x) => JSON.stringify(x).includes('saveGraph')), false);
+    } else await writer.push('v2', path);
+  }
+});

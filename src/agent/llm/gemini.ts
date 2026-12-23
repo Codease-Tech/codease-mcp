@@ -1,5 +1,5 @@
 import { AppError, userError } from '../../errors.ts';
-import type { ToolCall, LlmRequest, LlmClient, LlmResponse, Message } from './types.ts';
+import type { ToolCall, LlmRequest, LlmClient, LlmResponse, Message, ChatOptions, LlmUsage } from './types.ts';
 
 export interface GeminiOptions {
   key: string;
@@ -37,7 +37,7 @@ export class GeminiClient implements LlmClient {
     this.model = o.model.trim().replace(/^google\//, '').replace(/^models\//, '');
   }
 
-  async chat(request: LlmRequest, options: { signal?: AbortSignal; chunk?: (text: string) => void } = {}): Promise<LlmResponse> {
+  async chat(request: LlmRequest, options: ChatOptions = {}): Promise<LlmResponse> {
     const declarations = request.tools.map((a) => ({ name: a.name, description: a.description, ...toGeminiSchema(a.schema) }));
     const encodedPaths = new Map(declarations.map((d) => [d.name, d.encoded]));
     const res = await this.fetchImpl(`${this.base}/models/${encodeURIComponent(this.model)}:streamGenerateContent?alt=sse`, {
@@ -58,44 +58,50 @@ export class GeminiClient implements LlmClient {
     let text = '';
     let finish: string | null = null;
     let usage: LlmResponse['usage'];
+    let billed: LlmUsage | undefined;
     const toolCalls: ToolCall[] = [];
 
-    for await (const data of sseData(res.body)) {
-      let event: StreamEvent;
+    try {
+      for await (const data of sseData(res.body)) {
+        let event: StreamEvent;
 
-      try {
-        event = JSON.parse(data) as StreamEvent;
-      } catch {
-        continue;
-      }
+        try {
+          event = JSON.parse(data) as StreamEvent;
+        } catch {
+          continue;
+        }
 
-      if (event.error) throw userError('llm.streamBroken', { detail: this.cleanup(event.error.message ?? 'unknown error') }, 502);
-      if (event.usageMetadata) usage = { input: event.usageMetadata.promptTokenCount ?? 0, output: (event.usageMetadata.candidatesTokenCount ?? 0) + (event.usageMetadata.thoughtsTokenCount ?? 0) };
+        if (event.error) throw userError('llm.streamBroken', { detail: this.cleanup(event.error.message ?? 'unknown error') }, 502);
+        if (event.usageMetadata) usage = { input: event.usageMetadata.promptTokenCount ?? 0, output: (event.usageMetadata.candidatesTokenCount ?? 0) + (event.usageMetadata.thoughtsTokenCount ?? 0) };
+        if (event.usageMetadata && usage) billed = { model: event.modelVersion ?? this.model, ...usage, input: usage.input + (event.usageMetadata.toolUsePromptTokenCount ?? 0), cached: event.usageMetadata.cachedContentTokenCount ?? 0 };
 
-      const candidate = event.candidates?.[0];
+        const candidate = event.candidates?.[0];
 
-      if (!candidate) continue;
-      if (candidate.finishReason) finish = candidate.finishReason;
+        if (!candidate) continue;
+        if (candidate.finishReason) finish = candidate.finishReason;
 
-      for (const part of candidate.content?.parts ?? []) {
-        if (part.thought === true) continue;
+        for (const part of candidate.content?.parts ?? []) {
+          if (part.thought === true) continue;
 
-        if (part.functionCall?.name) {
-          const args = decodeEncoded(part.functionCall.args, encodedPaths.get(part.functionCall.name) ?? []);
-          const valid = typeof args === 'object' && args !== null && !Array.isArray(args);
+          if (part.functionCall?.name) {
+            const args = decodeEncoded(part.functionCall.args, encodedPaths.get(part.functionCall.name) ?? []);
+            const valid = typeof args === 'object' && args !== null && !Array.isArray(args);
 
-          toolCalls.push({
-            id: part.functionCall.id || `call-${toolCalls.length}`,
-            name: part.functionCall.name,
-            input: valid ? (args as Record<string, unknown>) : {},
-            ...(args !== undefined && !valid ? { inputError: 'The tool input must be a JSON object.' } : {}),
-            ...(part.thoughtSignature ? { signature: part.thoughtSignature } : {}),
-          });
-        } else if (typeof part.text === 'string' && part.text) {
-          text += part.text;
-          options.chunk?.(part.text);
+            toolCalls.push({
+              id: part.functionCall.id || `call-${toolCalls.length}`,
+              name: part.functionCall.name,
+              input: valid ? (args as Record<string, unknown>) : {},
+              ...(args !== undefined && !valid ? { inputError: 'The tool input must be a JSON object.' } : {}),
+              ...(part.thoughtSignature ? { signature: part.thoughtSignature } : {}),
+            });
+          } else if (typeof part.text === 'string' && part.text) {
+            text += part.text;
+            options.chunk?.(part.text);
+          }
         }
       }
+    } finally {
+      if (billed) options.usage?.(billed);
     }
 
     if (!text && toolCalls.length === 0) throw userError('llm.emptyResponse', {}, 502);
@@ -140,7 +146,8 @@ interface StreamEvent {
     content?: { parts?: Array<{ text?: string; thought?: boolean; thoughtSignature?: string; functionCall?: { id?: string; name?: string; args?: unknown } }> };
     finishReason?: string;
   }>;
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number; toolUsePromptTokenCount?: number };
+  modelVersion?: string;
   error?: { message?: string };
 }
 

@@ -14,11 +14,11 @@ One shared core, two thin entry points:
 |---|---|---|
 | Start | `npm run server` (spawned by your MCP client, e.g. `claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts`) | `npm run agent` (long-running HTTP server, `http://localhost:8787`, admin panel `/admin/`) |
 | Entry point | `src/server.ts` | `src/agent/main.ts` (HTTP, sessions, admin, LLM loop under `src/agent/`) |
-| Who calls the tools | your MCP client (Claude Code, Claude Desktop…) | the built-in LLM loop (OpenRouter or Gemini) on behalf of a CodEase user |
+| Who calls the tools | your MCP client (Claude Code, Claude Desktop…) | the built-in LLM loop (Anthropic, OpenRouter or Gemini) on behalf of a CodEase user |
 | Configuration | `environments.json` + `tokens.json` under `CODEASE_MCP_HOME` (default `~/.codease-mcp`); log in with `npm run login` | `<data dir>/settings.json`, managed from `/admin/`; the user's CodEase token comes with each request and is never stored |
 | Work folder / audit log | `~/.codease-mcp/work/`, `~/.codease-mcp/audit.jsonl` | `<data dir>/sessions/<id>/work/` (per session), `<data dir>/records/audit.jsonl` |
 
-Shared core (used identically by both): `src/tools.ts` (`buildServer` registers every tool), `src/tool-registry.ts`, `src/file-tools.ts`, `src/info-tools.ts`, `src/outline.ts`, `src/codease/*` (platform, writer, write gate), `src/platform-knowledge.ts`, `src/tenant-access.ts`, `src/audit-log.ts`, `src/i18n/*`. Both entry points expose exactly the same 21 tools; there are currently **no chat-only tools** (`CHAT_ONLY_TOOLS` in `src/tool-registry.ts`, checked by `test/entry-points.test.ts`). The stdio server does not depend on the HTTP server. Both can run at the same time; they are separate processes (the stdio process belongs to the MCP client), so there is no combined command.
+Shared core (used identically by both): `src/tools.ts` (`buildServer` registers every tool), `src/tool-registry.ts`, `src/file-tools.ts`, `src/info-tools.ts`, `src/outline.ts`, `src/codease/*` (platform, writer, write gate), `src/platform-knowledge.ts`, `src/tenant-access.ts`, `src/audit-log.ts`, `src/i18n/*`. Both entry points expose exactly the same 27 tools; there are currently **no chat-only tools** (`CHAT_ONLY_TOOLS` in `src/tool-registry.ts`, checked by `test/entry-points.test.ts`). The stdio server does not depend on the HTTP server. Both can run at the same time; they are separate processes (the stdio process belongs to the MCP client), so there is no combined command.
 
 ## Web assistant (chat backend)
 
@@ -39,19 +39,19 @@ Only bootstrap values (needed before the settings can be read) come from the env
 | `CODEASE_MCP_HOME` | env | stdio config root; default `~/.codease-mcp` |
 | `CODEASE_MCP_OPERATOR_KEY` | env | operator key (≥ 16 characters) that enables the operator login in `/admin/`; without it the global settings cannot be edited from the panel (a notice is logged at startup) |
 | `CODEASE_MCP_TENANTS` | env, **first-run seed only** | comma-separated tenants written to the settings only while they contain no tenant; ignored afterwards (a warning is logged at startup if it differs from the stored list) |
-| `provider` (`openrouter` or `gemini`), OpenRouter key, Gemini key, model | settings (`/admin/`, operator) | keys shown masked; empty keeps them. With `gemini` the model is a bare Gemini name (`gemini-3.8-flash`; `google/` prefix accepted) and the key goes straight to Google's `generateContent` API, no OpenRouter account needed |
+| `provider` (`anthropic`, `openrouter` or `gemini`), a key for each, model, `anthropicEffort` | settings (`/admin/`, operator) | keys shown masked; empty keeps them. With `gemini` the model is a bare Gemini name (`gemini-3.8-flash`; `google/` prefix accepted) and the key goes straight to Google's `generateContent` API, no OpenRouter account needed. With `anthropic` the model is a Claude id (`claude-opus-5-6`), the key (`sk-ant-api…`) goes straight to Anthropic, the prompt is cached and `anthropicEffort` (`low`…`max`, default `high`) sets how much Claude thinks |
 | `tenants` (address or pattern + `writeEnabled`) | settings (`/admin/`, operator; a tenant administrator edits only `writeEnabled` of their own tenant) | see below |
 | `allowedOrigins` | settings (`/admin/`, operator) | extra CORS origins |
 | `tenantDailyMessageLimit` | settings (`/admin/`, operator) | chat messages per tenant per UTC day; 0 = off; in memory (resets on restart); exceeded → 429 |
 | `stepLimit`, `historyLimit`, `sessionMinutes` | settings (`/admin/`, operator) | |
-| `workRoot`, `platformKnowledgePath` | settings file only | operator-owned file system paths; deliberately not editable from the panel |
+| `workRoot`, `platformKnowledgePath` | settings file only | operator-owned file system paths (`platformKnowledgePath` is a knowledge folder or a single `SKILL.md` file); deliberately not editable from the panel |
 
 Fixed security constants (not settings): request body limit 64 KB, admin login lockout after 5 failures in 15 minutes, at most 5 open chat sessions per user.
 
 ### Setup
 
 1. Set `CODEASE_MCP_OPERATOR_KEY` (and, on first setup, at least one tenant with `CODEASE_MCP_TENANTS`), then open `/admin/` → **Server operator? Log in with the operator key**.
-2. As operator, pick the **provider** and enter its API key and the **model** (OpenRouter: `anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`; Gemini direct: `gemini-3.8-flash`).
+2. As operator, pick the **provider** and enter its API key and the **model** (Anthropic direct: `claude-opus-5-6`; OpenRouter: `anthropic/claude-sonnet-5.5`, `google/gemini-3.8-flash`; Gemini direct: `gemini-3.8-flash`).
 3. **Tenants** (operator): one per line, `address` or `address | read-only`. In a listed tenant the assistant may write in every folder, but **every change is confirmed by the user in the chat first** (see below); `read-only` turns writing off for that tenant.
 4. **Allowed page origins (CORS):** extra page origins; the origins of the listed tenants are always allowed.
 5. Add it to the shell's module list: `{"id":"mcp-process","name":"Process Assistant","widgetUrl":"https://<server>/widget.js"}`.
@@ -180,7 +180,7 @@ To delete the session: `npm run login -- metropol --logout`
 ### 3. Add it to Claude Code
 
 ```bash
-claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts
+claude mcp add codease -s user -- /full/path/codease-mcp/node_modules/.bin/tsx /full/path/codease-mcp/src/server.ts
 ```
 
 ## Tools
@@ -207,10 +207,22 @@ claude mcp add codease -- npx tsx /full/path/codease-mcp/src/server.ts
 | `work_item_action` | Writes field values into a work item's form (`fields`: path → value, only existing fields; `Line[2]` addresses the second row), appends table rows with `rows` (`path` = the repeating element, `values` = `{field, value}` list; the last row is copied structurally with its values cleared, so the form's expected fields exist) and runs the chosen action; same as the "Add new" and action buttons on the platform. |
 | `discard_push` | Discards a pushed, unsaved change from the server. |
 | `environment_capabilities` | Shows per environment: address, login state, and the folders open for writing (or read-only). |
-| `platform_knowledge` | Lists the sections of the CodEase platform knowledge file (SKILL.md) or returns one section. Over stdio it reads `../codease-platform/SKILL.md` (relative to the project); in the chat, `platformKnowledgePath`. |
+| `platform_knowledge` | Lists the sections of the CodEase platform knowledge (SKILL.md first, then the other files of the knowledge folder) or returns one section (`section`) or one whole file (`file`). Over stdio it reads `../codease-platform` (relative to the project); in the chat, `platformKnowledgePath` (a folder, or a `SKILL.md` file whose folder is used). Customer names are anonymised, see below. |
+| `find_examples` | Searches the example code (`ornekler/`) of the knowledge folder for a query and returns the best matching snippets with their file and heading. Names are anonymised. |
+| `read_knowledge_file` | Reads one file of the knowledge folder (up to about 20,000 characters, longer files are cut with a note). Rejects paths outside the folder. Names are anonymised. |
 | `read_file`, `search_file`, `edit_file`, `write_file` | Read, search and edit files inside the work folder only (`~/.codease-mcp/work` over stdio, the session's work folder in the chat). |
 
 Example: "In the metropol environment, pull the active version of the Solution Center process and look at the PostWork script of the Inspection step."
+
+## Platform knowledge and anonymisation
+
+The knowledge folder (`SKILL.md`, `referans/`, `ornekler/`, `ortamlar/`) is a checkout of the platform team's repository and must exist on the machine where the server runs. The three knowledge tools (`platform_knowledge`, `find_examples`, `read_knowledge_file`) and the chat system prompt read it.
+
+Customer names in it are replaced before anything reaches the model: each file in `ortamlar/` (except `README.md` and `SABLON.md`) is one customer, named by its first heading, and shows up as `Firma A`, `Firma B`, ... (file paths too, e.g. `ortamlar/firma-a.md`). The assignment is stored and kept stable: for the web assistant in `<data dir>/records/anonim.json`, for stdio in `<CODEASE_MCP_HOME>/anonim.json`. A new customer file gets the next free letter automatically.
+
+- Further names of a customer (full company name, abbreviation) go on one line of its `ortamlar/` file: `**Anonimleştirme adları:** Tarım Kredi Teknoloji, TK`.
+- A file that is not a customer (for example a demo environment) starts with `<!-- anonim: hayir -->` as its first line and is left as it is.
+- Only the knowledge text is anonymised. Live data from the user's own tenant (process names, table rows, work items) is not.
 
 ## Writing
 
@@ -312,7 +324,7 @@ The select next to the message box sets how CodEase-changing calls are handled; 
 | Mode | Behaviour |
 |---|---|
 | **Ask for everything** (default) | Every change shows an Approve / Decline card. |
-| **Automatic approval** | Changes run without asking and the chat shows an "approved automatically" line; `activate_version`, `archive_version` and `set_version_test` (which version is live) still ask. |
+| **Automatic approval** | Changes run without asking (the chat only shows "Thinking…" while it works; every change is in `audit.jsonl`); `activate_version`, `archive_version` and `set_version_test` (which version is live) still ask. |
 | **Full automation** | Everything runs without asking. |
 
 The approval card shows a readable summary (what will run, the fields and new rows) and a **Show raw data** toggle with the call's JSON exactly as the model sent it. The server does not let a tenant administrator switch the modes off. Gemini thinking effort is `low` by default (measured ~3x faster per step); `CODEASE_MCP_GEMINI_THINKING=default|medium|high` changes it.

@@ -90,10 +90,10 @@ async function connect(platform: PlatformPort = fakePlatform(), environments: un
   return { client, call, root, opened };
 }
 
-const READ = ['list_environments', 'describe_form', 'list_start_steps', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'read_file', 'search_file'];
-const WRITE = ['edit_file', 'write_file', 'push_process', 'save_process', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
+const READ = ['list_environments', 'describe_form', 'list_start_steps', 'query_data', 'get_work_item', 'pull_process', 'process_outline', 'list_processes', 'list_versions', 'environment_capabilities', 'platform_knowledge', 'find_examples', 'read_knowledge_file', 'read_file', 'search_file'];
+const WRITE = ['edit_file', 'write_file', 'design_process', 'push_process', 'save_process', 'create_folder', 'create_process', 'discard_push', 'open_version', 'activate_version', 'archive_version', 'set_version_test', 'start_work_item', 'work_item_action'];
 
-test('twenty-five tools are listed and no others (19 CodEase tools, 4 work-folder file tools, 2 information tools); read tools are read-only, write tools are not', async () => {
+test('twenty-nine tools are listed and no others (20 CodEase tools, 4 work-folder file tools, the design_process builder, 4 information tools); read tools are read-only, write tools are not', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
   const find = (name: string) => tools.find((t) => t.name === name);
@@ -349,6 +349,7 @@ function fakeWriter(extra: Partial<WriterPort> = {}): { writer: WriterPort; call
   const callRecord: unknown[][] = [];
   const newText = version('v9', '3.0.0', 'TestMode');
   const writer: WriterPort = {
+    createFolder: async (...a) => (callRecord.push(['createFolder', ...a]), { id: 'f1', path: String(a[0]), created: true }),
     createProcess: async (...a) => (callRecord.push(['createProcess', ...a]), { process: PROCESSES[0], version: newText, file: '/tmp/x/v1.xml' }),
     openVersion: async (...a) => (callRecord.push(['openVersion', ...a]), { process: PROCESSES[0], version: newText, file: '/tmp/x/v3.xml', source: 'v2.0.0 (Active)' }),
     push: async (...a) => (callRecord.push(['push', ...a]), { diffs: [], validation: [], notes: [], compared: true, rolledBack: false }),
@@ -358,7 +359,7 @@ function fakeWriter(extra: Partial<WriterPort> = {}): { writer: WriterPort; call
     archive: async (...a) => (callRecord.push(['archive', ...a]), { version: { ...newText, state: 'Archived' }, noActiveLeft: true }),
     setTestMode: async (...a) => (callRecord.push(['setTestMode', ...a]), { version: newText }),
     startWorkItem: async (...a) => (callRecord.push(['startWorkItem', ...a]), { process: PROCESSES[0], step: 'Request', versionId: 'v9', testMode: true, workItemId: 'wi-1' }),
-    workItemAction: async (...a) => (callRecord.push(['workItemAction', ...a]), { process: PROCESSES[0], workItem: 'Request', action: 'Save', nextWorkItemCount: 0 }),
+    workItemAction: async (...a) => (callRecord.push(['workItemAction', ...a]), { process: PROCESSES[0], workItem: 'Request', action: 'Save', nextWorkItemCount: 0, nextWorkItemIds: [] }),
     inspectWorkItem: async (...a) => (callRecord.push(['inspectWorkItem', ...a]), { process: PROCESSES[0], workItem: 'Request', readOnly: false, actions: [{ name: 'Save', requireComment: false }, { name: 'Reject', requireComment: true }], dataRoot: 'Expense', xml: '<Expense><Title/></Expense>' }),
     ...extra,
   };
