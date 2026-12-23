@@ -292,7 +292,7 @@ export function buildServer(deps: Dependencies = {}, record?: ToolRegistrar): Mc
   server.registerTool(
     'create_process',
     {
-      description: `Creates a new, empty process in a folder open for writing (the platform opens the first test version itself) and downloads that version's file into the work folder. The name is ENGLISH, also when the user writes Turkish ("İşe Alım ve İşten Çıkış Yönetimi" → "Recruitment and Offboarding"); the platform does not translate process names and rejects non-ASCII letters. ${RULES}`,
+      description: `Creates a new, empty process in a folder open for writing (the platform opens the first test version itself) and downloads that version's file into the work folder. The name is ENGLISH, also when the user writes Turkish ("Satın Alma ve İade Yönetimi" → "Purchasing and Returns"); the platform does not translate process names and rejects non-ASCII letters. ${RULES}`,
       inputSchema: {
         environment: z.string().describe('Environment name'),
         folder: z.string().describe('Full path of the folder (e.g. "MCP Test" or "MCP Test / Sub")'),
