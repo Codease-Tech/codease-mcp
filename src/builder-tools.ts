@@ -25,6 +25,14 @@ spec = { pools: [ {
   reports?: [ { name: "Report screen", rootElement: "XmlName", source: "Pool name whose flows are listed", columns: [ { name: "Position", label: "Position", xpath: "Position" } ], where?: "XQuery condition on $d", summaries?: [ { label: "Total", template: "{{count(Result/Row)}}" } ] } ],
   translations: { tr: { "Send": "Gönder", "Position": "Pozisyon", "Total: {{count(Result/Row)}}": "Toplam: {{count(Result/Row)}}" } } }   // key = the exact English text (a caption; the name where there is no caption; select option texts too), once per text. A missing one is reported with its text   // report = screen with start-date filter, list of the pool's flows (Number, Start, State, Days are automatic) and summary lines`;
 
+/** What the ordinary spec cannot say is written by the model as real platform XML or script, inside the spec, so a rebuild keeps it. */
+export const CUSTOM_HELP = `CUSTOM PARTS, for what the ordinary fields cannot do (real platform XML and ES5 in the form the references and find_examples show; {{id:any name}} gives a valid Id):
+  field { name, type: "custom", label?, width?, xml: "<…control XML, XPath relative to the pool root…>", schema?: "<xs:element …/>" (default one text element \`name\`; "" = none) }: any control or layout: QueryContent, DataTable, Chart, Button with HandleScript, Html, calculated Expression, FormattingRule on a control…
+  pool.formScript: "client script of the form"
+  libraries: [ { contract: "Name", name: "Function", params?: ["a"], code: "server ES5; $a = parameter; last expression = result" } ]
+  screens: [ { name, xml: "<Screen …>…</Screen>", schema?: "<xs:element …>" } ]
+  patches: [ { name, find: "text that occurs exactly once in the generated file", replace: "…" } ]: last resort for everything else (attributes, reminders, deadlines, watcher roles, automation steps); look at the generated file with search_file first.`;
+
 /** Rules the check enforces, told up front so that the first spec is already right. */
 export const SPEC_RULES = `RULES (all are checked): every pool has fields and steps, every step at least one action; the STARTING step's name is unique across all pools (never two pools starting with "Settings" or "Execute Task": write "Recruitment Settings", "Offboarding Task"); section titles, field, step and action names are unique in their pool; goto / role / readOnly / hidden / optionsFrom name things that exist; optionsFrom and fromSetting point to a pool with settings: true; a forEach step is not the first step, has exactly one action and no role, and its child pool's first step has a role; a field shared by table and child pool has one type; the source of a report is not a forEach child pool; EVERY visible text has its translation: pool, step, action, role, section, field, table column, option, hint, addLabel, instructions, message, report texts. Give labels real words ("Offboarding types"), never a raw field name.`;
 
@@ -74,7 +82,7 @@ export function changeSpec(spec: Record<string, unknown>, changes: SpecChange[])
   return copy;
 }
 
-const LISTS = new Set(['pools', 'roles', 'sections', 'fields', 'columns', 'options', 'steps', 'actions', 'routes', 'reports', 'summaries', 'readOnly', 'hidden', 'gotoAll']);
+const LISTS = new Set(['pools', 'roles', 'sections', 'fields', 'columns', 'options', 'steps', 'actions', 'routes', 'reports', 'summaries', 'readOnly', 'hidden', 'gotoAll', 'libraries', 'screens', 'patches', 'params']);
 
 const specFile = (path: string): string => `${path}.spec.json`;
 
@@ -85,9 +93,9 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
     {
       description:
         'Builds the COMPLETE process definition (pools, steps, actions with routes, roles, forms with sections / fields / tables, the data model and settings load/save scripts) from a compact JSON spec and writes it into the version file from create_process / open_version / pull_process, replacing its content. ' +
-        'A shortcut for the ordinary parts of a new process: the XML has the shape the platform exports, with valid Ids. The design itself comes from the platform knowledge; what the spec cannot express is added to the written file with edit_file afterwards (calling design_process again replaces the whole file, edits included). ' +
+        'The way to write a new process: the ordinary parts come from the spec and get the shape the platform exports, with valid Ids; everything special is written by you as custom parts inside the same spec. The design itself comes from the platform knowledge. ' +
         'All mistakes come back in one list. The spec is kept: correct it (or extend it later) with `changes` only, never send the whole spec a second time. The first call contains all pools. After it: push_process. ' +
-        `${SPEC_RULES}\nFormat: ${SPEC_HELP}`,
+        `${SPEC_RULES}\n${CUSTOM_HELP}\nFormat: ${SPEC_HELP}`,
       inputSchema: {
         file: z.string().describe('Path of the version file (the "File:" line of create_process / open_version / pull_process)'),
         spec: z.record(z.string(), z.unknown()).optional().describe('First call only: the whole process spec as one JSON object (see the tool description)'),

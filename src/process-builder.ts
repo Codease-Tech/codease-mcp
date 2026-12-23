@@ -8,7 +8,7 @@ import { localizationXml, type Translations } from './localization.ts';
  * follows the shape the platform itself exports, so the server keeps every part of it. A model only has to produce the spec.
  */
 
-export type FieldType = 'text' | 'longtext' | 'number' | 'date' | 'datetime' | 'checkbox' | 'select' | 'person' | 'file' | 'table' | 'label';
+export type FieldType = 'text' | 'longtext' | 'number' | 'date' | 'datetime' | 'checkbox' | 'select' | 'person' | 'file' | 'table' | 'label' | 'custom';
 
 export interface FieldSpec {
   /** XML element name: letters, digits, `_`, `.`, `-`; starts with a letter; no spaces or Turkish letters. */
@@ -42,6 +42,10 @@ export interface FieldSpec {
   inputType?: 'email' | 'phone';
   /** Extra validation: the action groups listed in `validate: true` actions block when `condition` (ES5, `$Xml` = the field) returns true; `message` is shown to the user. */
   invalidIf?: { condition: string; message: string };
+  /** `custom`: the control(s) as real platform XML, for what the other types cannot do. */
+  xml?: string;
+  /** `custom`: the data-model element(s) as xs:element XML. Default: one text element called `name`; '' = none. */
+  schema?: string;
   /** Internal: unique name of this select's list under Lookups (set by the builder). */
   lookupKey?: string;
   /** `table`: caption of the add-row button (default "+ Add"). */
@@ -140,6 +144,8 @@ export interface PoolSpec {
   /** Fields are laid out in sections (use `sections`) or, for simple forms, directly in `fields`. */
   sections?: SectionSpec[];
   fields?: FieldSpec[];
+  /** Client script of the form (ES5). */
+  formScript?: string;
   steps: StepSpec[];
   /** Internal: this pool runs once per row of a table; the row's full field list (set by the builder). */
   rowFields?: FieldSpec[];
@@ -171,6 +177,12 @@ export interface ReportSpec {
 export interface ProcessSpec {
   pools: PoolSpec[];
   reports?: ReportSpec[];
+  /** Server functions shared by scripts: `$Services.Libraries.<contract>.<name>({ param: value })`; in the code a parameter is `$param`, the last expression is the result. */
+  libraries?: Array<{ contract: string; name: string; params?: string[]; code: string }>;
+  /** Whole screens as real platform XML, each with the xs:element of its data. */
+  screens?: Array<{ name: string; xml: string; schema?: string }>;
+  /** Last step, for everything else: replaces text of the generated XML; `find` must occur exactly once. Kept in the spec, so it survives every rebuild. */
+  patches?: Array<{ name: string; find: string; replace: string }>;
   /** language → English text → translation, for every visible text of the spec. */
   translations?: Translations;
 }
@@ -473,7 +485,8 @@ function checkField(where: string, f: FieldSpec, inTable: boolean): void {
 
   const type = typeOf(f);
 
-  if (!['text', 'longtext', 'number', 'date', 'datetime', 'checkbox', 'select', 'person', 'file', 'table', 'label'].includes(type)) note(`${where}: field "${f.name}" has unknown type "${type}" (text, longtext, number, date, datetime, checkbox, select, person, file, table, label)`);
+  if (!['text', 'longtext', 'number', 'date', 'datetime', 'checkbox', 'select', 'person', 'file', 'table', 'label', 'custom'].includes(type)) note(`${where}: field "${f.name}" has unknown type "${type}" (text, longtext, number, date, datetime, checkbox, select, person, file, table, label, custom)`);
+  if (type === 'custom' && !f.xml?.trim()) note(`${where}: custom field "${f.name}" needs \`xml\``);
   if (type === 'select' && !(f.options && f.options.length > 0) && !f.optionsFrom) note(`${where}: select field "${f.name}" needs \`options\` (or \`optionsFrom\`)`);
   if (type === 'table') {
     if (inTable) note(`${where}: table "${f.name}" cannot be nested in a table (use a separate field or a second pool)`);
@@ -501,6 +514,8 @@ function schemaOf(f: FieldSpec, depth: number): string {
   switch (type) {
     case 'label':
       return '';
+    case 'custom':
+      return f.schema ?? `${i}<xs:element name="${f.name}" type="xs:string" />`;
     case 'table': {
       const row = f.row ?? 'Item';
       const columns = [{ name: 'Id' } as FieldSpec, ...(f.columns ?? []), ...(f.rowExtras ?? [])];
@@ -619,6 +634,8 @@ function control(f: FieldSpec, depth: number, group: string, inTable: boolean, p
   const base = `${i}  <Hints><![CDATA[${f.hint ?? ''}]]></Hints>\n${rules}`;
 
   switch (typeOf(f)) {
+    case 'custom':
+      return f.xml ?? '';
     case 'longtext':
       return `${i}<HtmlBox RichEditor="False" TrackChanges="False" Size="Small" RequiredForGroup="${required}" XPath="${f.name}">\n${base}\n${i}  <PlaceHolder><![CDATA[]]></PlaceHolder>\n${i}  <AllowCommitChangesXPath><![CDATA[]]></AllowCommitChangesXPath>\n${i}</HtmlBox>`;
     case 'number':
@@ -692,13 +709,15 @@ function tableControl(f: FieldSpec, depth: number, group: string, pool: PoolSpec
 function fieldRow(f: FieldSpec, depth: number, group: string, pool: PoolSpec): string {
   const i = pad(depth);
   const type = typeOf(f);
-  const wide = type === 'table' || type === 'longtext';
+  const wide = type === 'table' || type === 'longtext' || type === 'custom';
   const width = f.width ?? (wide ? 12 : 6);
 
   let inner: string;
 
   if (type === 'label') {
     inner = `${i}    <Message Type="Info" XPath="" SectionName="">\n${i}      <Rules />\n${label(f.text ?? f.label ?? f.name, depth + 3)}\n${i}    </Message>`;
+  } else if (type === 'custom' && !f.label) {
+    inner = f.xml ?? '';
   } else if (type === 'table') {
     inner = `${i}    <RowContent Type="Field" Collapsing="None" XPath="" SectionName="">\n${i}      <Rules />\n${label(f.label ?? f.name, depth + 3)}\n${i}      <Columns>\n${i}        <Column XPath="" HtmlClass="" WidthXS="0" WidthSM="0" WidthMD="0" WidthLG="0" Align="Left">\n${i}          <Controls>\n${tableControl(f, depth + 6, group, pool)}\n${i}          </Controls>\n${i}        </Column>\n${i}      </Columns>\n${i}    </RowContent>`;
   } else {
@@ -724,7 +743,7 @@ function formXml(pool: PoolSpec, formId: string): string {
     sections,
     '          </Contents>',
     '          <Script>',
-    '            <Content><![CDATA[]]></Content>',
+    `            <Content>${cdata(pool.formScript ?? '')}</Content>`,
     '          </Script>',
     '        </Form>',
   ].join('\n');
@@ -1209,6 +1228,14 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
 
   attempt(() => validateReports(spec));
 
+  for (const x of spec.libraries ?? []) {
+    checkName('library contract', x.contract);
+    checkName(`library "${x.contract}" function`, x.name);
+    if (!x.code?.trim()) note(`library "${x.contract}.${x.name}" has no code`);
+  }
+
+  for (const x of spec.screens ?? []) if (!x.xml?.trim().startsWith('<Screen')) note(`screen "${x.name}": \`xml\` must be one <Screen> element`);
+
   if (found.length > 0) {
     const problems = [...new Set(found)];
     let partial: string | null = null;
@@ -1225,10 +1252,58 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
   return generate(spec, seed);
 }
 
+function libraryXml(spec: ProcessSpec): string[] {
+  const all = spec.libraries ?? [];
+
+  if (all.length === 0) return ['      <Contracts />'];
+
+  const message = (tag: string, wrapper: string, params: string[]): string[] => [
+    `              <${tag} Action="">`,
+    '                <Headers />',
+    `                <Body WrapperName="${wrapper}" WrapperNamespaceURI="">`,
+    ...(params.length ? ['                  <Parts>', ...params.map((x) => `                    <Part Name="${esc(x)}" NamespaceURI="" />`), '                  </Parts>'] : ['                  <Parts />']),
+    '                </Body>',
+    `              </${tag}>`,
+  ];
+
+  return [
+    '      <Contracts>',
+    ...[...new Set(all.map((x) => x.contract))].flatMap((contract) => [
+      `        <Contract Name="${esc(contract)}" NamespaceURI="">`,
+      '          <Operations>',
+      ...all.filter((x) => x.contract === contract).flatMap((x) => [
+        `            <Operation Name="${esc(x.name)}">`,
+        ...message('Input', x.name, x.params ?? []),
+        ...message('Output', `${x.name}Response`, []),
+        `              <Code>\n                <Content>${cdata(x.code)}</Content>\n              </Code>`,
+        '            </Operation>',
+      ]),
+      '          </Operations>',
+      '        </Contract>',
+    ]),
+    '      </Contracts>',
+  ];
+}
+
+function patch(xml: string, spec: ProcessSpec): string {
+  const wrong: string[] = [];
+
+  for (const [n, p] of (spec.patches ?? []).entries()) {
+    const count = p.find ? xml.split(p.find).length - 1 : 0;
+
+    if (count === 1) xml = xml.replace(p.find, () => p.replace);
+    else wrong.push(`patch "${p.name ?? n}": \`find\` occurs ${count} times in the generated XML, it must occur exactly once (look at the file with search_file)`);
+  }
+
+  if (wrong.length > 0) throw new SpecError(wrong, null);
+
+  return xml;
+}
+
 function generate(spec: ProcessSpec, seed: string): string {
   const usesPerson = spec.pools.some((p) => sectionsOf(p).some((x) => x.fields.some((f) => typeOf(f) === 'person' || (f.columns ?? []).some((c) => typeOf(c) === 'person'))));
-  const schemas = [...spec.pools.map(poolSchema), ...(spec.reports ?? []).map(reportSchema)].join('\n');
-  const screens = (spec.reports ?? []).map((r) => reportXml(r, poolRoots[r.source], seed));
+  const schemas = [...spec.pools.map(poolSchema), ...(spec.reports ?? []).map(reportSchema), ...(spec.screens ?? []).map((x) => x.schema ?? '')].filter(Boolean).join('\n');
+  const screens = [...(spec.reports ?? []).map((r) => reportXml(r, poolRoots[r.source], seed)), ...(spec.screens ?? []).map((x) => x.xml)];
 
   const xml = [
     '<ProcessDefinition Version="4" xmlns:xs="http://www.w3.org/2001/XMLSchema">',
@@ -1241,7 +1316,7 @@ function generate(spec: ProcessSpec, seed: string): string {
     '  <Schemas />',
     '  <WebServices>',
     '    <WebService Type="JS" Url="" TestUrl="" Name="Libraries">',
-    '      <Contracts />',
+    ...libraryXml(spec),
     '      <Endpoints />',
     '      <Configuration><![CDATA[]]></Configuration>',
     '    </WebService>',
@@ -1270,5 +1345,7 @@ function generate(spec: ProcessSpec, seed: string): string {
     '',
   ].join('\n');
 
-  return xml.replace(/<\/ProcessDefinition>\n$/, () => `${localizationXml(xml, spec.translations ?? {}, seed)}\n</ProcessDefinition>\n`);
+  const patched = patch(xml.replace(/\{\{id:([^{}]+)\}\}/g, (_, name: string) => guid(seed, `named/${name.trim()}`)), spec);
+
+  return patched.replace(/<\/ProcessDefinition>\n$/, () => `${localizationXml(patched, spec.translations ?? {}, seed)}\n</ProcessDefinition>\n`);
 }
