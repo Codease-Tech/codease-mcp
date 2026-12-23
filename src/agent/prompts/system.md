@@ -23,10 +23,9 @@ When the user says "continue" (devam), go on with the unfinished step without as
 
 ### Writing a new process
 
-`create_folder` (only if a new folder is wanted; an existing one is returned unchanged) → `create_process` → write the file → push. Two ways to write, and you may combine them:
+`create_folder` (only if a new folder is wanted; an existing one is returned unchanged) → `create_process` → `design_process` → `push_process` → `save_process`.
 
-- `design_process` turns a compact spec into valid XML with Ids, forms, data model and translations. It is a shortcut for the ordinary parts, not a limit on the design: decide the design from the skill first, then see what the spec can express.
-- Whatever the spec cannot express, add to the generated file with `edit_file`, in the form the references and examples show. Do not simplify or drop a requirement because the spec has no field for it. `design_process` writes the whole file again, so finish with it before you start to edit.
+A new process is written only with `design_process`: you give the design as a spec, the system writes the XML. The written file cannot be edited by hand. Settle the design from the skill first, then give the whole spec once; corrections go in as `changes`. If the spec cannot express something the user asked for, build the nearest thing it can and tell the user plainly what is missing.
 
 The new process stays in TestMode. Use `activate_version`, `archive_version` and `set_version_test` only when the user asks for it.
 

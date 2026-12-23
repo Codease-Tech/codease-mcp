@@ -63,3 +63,22 @@ test('spec changes: list members by name, translations by text, removal, append'
   assert.deepEqual(s.pools[0].fields?.map((f) => f.name), ['Title', 'Note']);
   assert.throws(() => changeSpec(spec() as never, [{ at: ['pools', 'X', 'name'], set: 'a' }]), /"X" is not in the list \(Job, Job Settings\)/);
 });
+
+test('a file written by design_process is not edited by hand', async () => {
+  const { mkdirSync, mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { runInContext } = await import('../src/context.ts');
+  const { registerFileTools } = await import('../src/file-tools.ts');
+  const root = mkdtempSync(join(tmpdir(), 'spec-'));
+  const tools = new Map<string, (input: unknown) => Promise<{ isError?: boolean; content: Array<{ text: string }> }>>();
+
+  mkdirSync(join(root, 'work'));
+  for (const f of ['made.xml', 'made.xml.spec.json', 'pulled.xml']) writeFileSync(join(root, 'work', f), 'abc');
+  registerFileTools({ registerTool: (name: string, _: unknown, run: never) => void tools.set(name, run) } as never);
+
+  const edit = (path: string) => runInContext({ root } as never, () => tools.get('edit_file')!({ path, oldText: 'b', newText: 'x' }));
+
+  assert.match((await edit('made.xml')).content[0].text, /design_process with `changes`/);
+  assert.match((await edit('pulled.xml')).content[0].text, /Replaced/);
+});

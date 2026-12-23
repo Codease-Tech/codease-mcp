@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { tool, type ToolRegistrar } from './tool-registry.ts';
@@ -42,6 +42,7 @@ function readText(full: string): string {
 function ensureWritableFile(full: string): void {
   const name = basename(full).normalize('NFC').toLowerCase();
 
+  if (existsSync(`${full}.spec.json`) || name.includes('.spec.json')) throw new AppError('This process is written by design_process and cannot be edited by hand: call design_process with `changes`. If the spec cannot express it, tell the user.', 400);
   if (name.includes('.provenance.json') || name.includes(':')) throw new AppError('Provenance files are managed by the tools and cannot be written by hand.', 400);
 }
 

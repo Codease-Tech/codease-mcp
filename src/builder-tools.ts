@@ -85,7 +85,7 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
     {
       description:
         'Builds the COMPLETE process definition (pools, steps, actions with routes, roles, forms with sections / fields / tables, the data model and settings load/save scripts) from a compact JSON spec and writes it into the version file from create_process / open_version / pull_process, replacing its content. ' +
-        'A shortcut for the ordinary parts of a new process: the XML has the shape the platform exports, with valid Ids. The design itself comes from the platform knowledge; what the spec cannot express is added to the written file with edit_file afterwards (calling design_process again replaces the whole file, edits included). ' +
+        'The only way to write a new process: the XML has the shape the platform exports, with valid Ids. The design itself comes from the platform knowledge. ' +
         'All mistakes come back in one list. The spec is kept: correct it (or extend it later) with `changes` only, never send the whole spec a second time. The first call contains all pools. After it: push_process. ' +
         `${SPEC_RULES}\nFormat: ${SPEC_HELP}`,
       inputSchema: {
