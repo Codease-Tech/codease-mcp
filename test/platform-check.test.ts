@@ -102,3 +102,9 @@ test('custom parts: own controls, form script, library, screen and patch end up 
   s.patches = [{ name: 'lost', find: 'nowhere', replace: '' }];
   assert.throws(() => buildProcessXml(s, 's'), /patch "lost": `find` occurs 0 times/);
 });
+
+test('tool schemas: no list of types and no union, which Gemini refuses', async () => {
+  const { chatToolCollector } = await import('../src/agent/http.ts');
+
+  for (const t of chatToolCollector().definitions()) assert.doesNotMatch(JSON.stringify(t.schema), /"type":\[|"anyOf"|"oneOf"/, t.name);
+});

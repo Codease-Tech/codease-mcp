@@ -36,7 +36,7 @@ export const CUSTOM_HELP = `CUSTOM PARTS, for what the ordinary fields cannot do
 /** Rules the check enforces, told up front so that the first spec is already right. */
 export const SPEC_RULES = `RULES (all are checked): every pool has fields and steps, every step at least one action; the STARTING step's name is unique across all pools (never two pools starting with "Settings" or "Execute Task": write "Recruitment Settings", "Offboarding Task"); section titles, field, step and action names are unique in their pool; goto / role / readOnly / hidden / optionsFrom name things that exist; optionsFrom and fromSetting point to a pool with settings: true; a forEach step is not the first step, has exactly one action and no role, and its child pool's first step has a role; a field shared by table and child pool has one type; the source of a report is not a forEach child pool; EVERY visible text has its translation: pool, step, action, role, section, field, table column, option, hint, addLabel, instructions, message, report texts. Give labels real words ("Offboarding types"), never a raw field name.`;
 
-export interface SpecChange { at: Array<string | number>; set?: unknown; remove?: boolean }
+export interface SpecChange { at: string[]; set?: unknown; remove?: boolean }
 
 const keyOf = (x: unknown): unknown => (x && typeof x === 'object' ? ((x as Record<string, unknown>).name ?? (x as Record<string, unknown>).title) : x);
 
@@ -54,7 +54,8 @@ export function changeSpec(spec: Record<string, unknown>, changes: SpecChange[])
       const last = i === at.length - 1;
 
       if (Array.isArray(node)) {
-        const index = typeof part === 'number' ? part : node.findIndex((x) => keyOf(x) === part);
+        const named = node.findIndex((x) => keyOf(x) === part);
+        const index = named < 0 && /^\d+$/.test(part) ? Number(part) : named;
 
         if (last) {
           if (remove) {
@@ -72,7 +73,7 @@ export function changeSpec(spec: Record<string, unknown>, changes: SpecChange[])
           if (remove) delete object[part];
           else object[part] = set;
         } else {
-          object[part] ??= typeof at[i + 1] === 'number' || LISTS.has(String(part)) ? [] : {};
+          object[part] ??= LISTS.has(part) ? [] : {};
           node = object[part];
         }
       } else throw new AppError(`Change ${place}: "${part}" cannot be reached.`, 400);
@@ -99,8 +100,8 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
       inputSchema: {
         file: z.string().describe('Path of the version file (the "File:" line of create_process / open_version / pull_process)'),
         spec: z.record(z.string(), z.unknown()).optional().describe('First call only: the whole process spec as one JSON object (see the tool description)'),
-        changes: z.array(z.object({ at: z.array(z.union([z.string(), z.number()])), set: z.unknown().optional(), remove: z.boolean().optional() })).optional()
-          .describe('Later calls: corrections to the kept spec. `at` = path, list members by name or title, e.g. { at: ["pools","Leave Request","steps","Approval","role"], set: "Manager" }, { at: ["translations","tr","HR Manager"], set: "İK Müdürü" }, { at: ["pools","X","steps","Y"], remove: true }'),
+        changes: z.array(z.object({ at: z.array(z.string()), set: z.unknown().optional(), remove: z.boolean().optional() })).optional()
+          .describe('Later calls: corrections to the kept spec. `at` = path, list members by name or title (or position: "0"), e.g. { at: ["pools","Leave Request","steps","Approval","role"], set: "Manager" }, { at: ["translations","tr","HR Manager"], set: "İK Müdürü" }, { at: ["pools","X","steps","Y"], remove: true }'),
         replaceExisting: z.boolean().optional().describe('true = overwrite a file that already holds pools made by someone else (everything in it is replaced). Default false.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
