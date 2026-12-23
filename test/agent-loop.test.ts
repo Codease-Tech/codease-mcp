@@ -341,27 +341,15 @@ test('a reply that announces a write tool without calling it is nudged once; a q
   assert.equal(stubborn.requests.length, 2, 'a second promise ends the turn: one nudge per turn');
 });
 
-test('after save_process the model is asked once to read back what the server kept; verifying first, or no save, needs no nudge', async () => {
-  const withTools = (llm: LlmClient) => {
-    const g = input(llm).g;
+test('after save_process the turn may end at once: nobody pushes the model to test or read back', async () => {
+  const g = input(scriptedLlm([]).llm).g;
 
-    for (const name of ['save_process', 'pull_process']) g.tools.registerTool(name, { description: name, inputSchema: {} }, async () => ({ content: [{ type: 'text', text: 'ok' }] }));
+  g.tools.registerTool('save_process', { description: 'save', inputSchema: {} }, async () => ({ content: [{ type: 'text', text: 'ok' }] }));
 
-    return { ...g, approve: async () => true };
-  };
+  const { llm, requests } = scriptedLlm([toolRequest(call('1', 'save_process')), reply('Kaydedildi.')]);
 
-  const lazy = scriptedLlm([toolRequest(call('1', 'save_process')), reply('Kaydedildi.'), reply('Doğrulandı.')]);
-  await agentTurn(withTools(lazy.llm));
-  assert.equal(lazy.requests.length, 3);
-  assert.match((lazy.requests[2].messages.at(-1) as { text: string }).text, /did not read back/);
-
-  const careful = scriptedLlm([toolRequest(call('1', 'save_process')), toolRequest(call('2', 'pull_process')), reply('Kaydedildi ve doğrulandı.')]);
-  await agentTurn(withTools(careful.llm));
-  assert.equal(careful.requests.length, 3);
-
-  const nothing = scriptedLlm([reply('Merhaba.')]);
-  await agentTurn(withTools(nothing.llm));
-  assert.equal(nothing.requests.length, 1);
+  await agentTurn({ ...g, llm, approve: async () => true });
+  assert.equal(requests.length, 2);
 });
 
 /** Runs a turn with a fake work_item_action that answers from `outcomes` in order (an Error = a failed call). */

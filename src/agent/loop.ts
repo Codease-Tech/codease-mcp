@@ -38,8 +38,6 @@ const FILE_READ_TOOLS: ReadonlySet<string> = new Set(['read_file', 'search_file'
 const FILE_READ_NUDGE_AFTER = 5;
 
 const ANNOUNCE_NUDGE = '[System note, not from the user: your last reply said you would call a tool but made no call. Call the tool now in this reply. If you cannot (too large, missing input, no suitable tool), say plainly what blocks you and do not claim anything was done.]';
-const VERIFY_NUDGE = '[System note, not from the user: you saved a process in this turn but did not read back what the server kept. Do step 6 of the workflow now: pull_process of the saved version, process_outline / describe_form for the main pools, and for each settings pool start_work_item, get_work_item, work_item_action and a second start_work_item to check that a sample row persisted. Fix what is wrong, then give the final summary. If you cannot, say plainly what blocks you.]';
-const VERIFY_TOOLS: ReadonlySet<string> = new Set(['pull_process', 'get_work_item']);
 const ACTION_TOOLS = [...CODEASE_WRITE_TOOLS, 'write_file', 'edit_file'];
 
 /** After the same call failed with the same error this often, its result carries a reminder to change the approach. The turn goes on (only `stepLimit` ends it). */
@@ -86,8 +84,6 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
   let spoken = false;
   let fileReads = 0;
   let nudged = false;
-  let verifyNudged = false;
-  let savedUnverified = false;
   /** Attempt → error → number of steps it failed in; a success of the same attempt clears it. */
   const failures = new Map<string, Map<string, number>>();
 
@@ -117,14 +113,6 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
     if (response.toolCalls.length === 0 && !nudged && step < g.stepLimit && announcesWithoutCalling(response.text)) {
       nudged = true;
       messages.push({ role: 'user', text: ANNOUNCE_NUDGE });
-
-      continue;
-    }
-
-    // A process was saved in this turn and the model stops without reading back what the server kept: ask once for the verification.
-    if (response.toolCalls.length === 0 && savedUnverified && !verifyNudged && step < g.stepLimit) {
-      verifyNudged = true;
-      messages.push({ role: 'user', text: VERIFY_NUDGE });
 
       continue;
     }
@@ -177,9 +165,6 @@ export async function agentTurn(g: TurnInput): Promise<Message[]> {
       if (FILE_READ_TOOLS.has(call.name) && ++fileReads > FILE_READ_NUDGE_AFTER) {
         result.text += '\n\n[Reminder: many file reads in this turn. `describe_form` returns forms, scripts and import plans in one call; if what you need is not there, ask the user instead of searching further.]';
       }
-
-      if (call.name === 'save_process' && !result.error) savedUnverified = true;
-      else if (VERIFY_TOOLS.has(call.name) && !result.error) savedUnverified = false;
 
       messages.push({ role: 'tool', callId: call.id, text: truncate(result.text), error: result.error });
       anyRan = true;

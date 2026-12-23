@@ -208,8 +208,33 @@ function fail(message: string): never {
   throw new AppError(`Invalid process spec: ${message}`, 400);
 }
 
+/** Every mistake of a spec at once. `xml` = the file as far as it could be built, for the checks that need it. */
+export class SpecError extends AppError {
+  constructor(readonly problems: string[], readonly xml: string | null) {
+    super(`Invalid process spec: ${problems.join('\n- ')}`, 400);
+  }
+}
+
+/** Mistakes found by the running validation (buildProcessXml is synchronous, so one list is enough). */
+let found: string[] = [];
+
+/** Notes a mistake and goes on: one call reports all of them. */
+function note(message: string): void {
+  found.push(message);
+}
+
+/** Runs a check that cannot go on after its first mistake; what it throws is noted. */
+function attempt(check: () => void): void {
+  try {
+    check();
+  } catch (e) {
+    if (e instanceof AppError) note(e.message.replace(/^Invalid process spec: /, ''));
+    else if (found.length === 0) throw e; // a consequence of a mistake already noted is not worth a message
+  }
+}
+
 function checkName(what: string, name: unknown): asserts name is string {
-  if (typeof name !== 'string' || !NAME.test(name) || /^xml/i.test(name)) fail(`${what} "${String(name)}" is not a valid XML name (letters, digits, "_", ".", "-"; starts with a letter; no spaces or Turkish letters; not starting with "xml")`);
+  if (typeof name !== 'string' || !NAME.test(name) || /^xml/i.test(name)) note(`${what} "${String(name)}" is not a valid XML name (letters, digits, "_", ".", "-"; starts with a letter; no spaces or Turkish letters; not starting with "xml")`);
 }
 
 /** The pool's field list in sections (a plain `fields` list becomes one untitled-looking section named after the pool). */
@@ -272,9 +297,11 @@ function linkChildPools(spec: ProcessSpec): void {
 
   for (const p of spec.pools) {
     for (const st of p.steps ?? []) {
-      if (!st.forEach) continue;
-
       const each = st.forEach;
+
+      if (!each) continue;
+
+      attempt(() => {
       const where = `pool "${p.name}" step "${st.name}" forEach`;
       const table = sectionsOf(p).flatMap((s) => s.fields ?? []).find((f) => f.name === each.table);
       const child = spec.pools.find((q) => q.name === each.pool);
@@ -328,10 +355,11 @@ function linkChildPools(spec: ProcessSpec): void {
       linked.add(child.name);
       table.rowExtras = extras;
       child.rowFields = [{ name: 'Id' }, ...columns, ...extras];
+      });
     }
   }
 
-  for (const r of spec.reports ?? []) if (linked.has(r.source)) fail(`report "${r.name}": pool "${r.source}" runs once per table row; make the report over the pool that holds the table`);
+  for (const r of spec.reports ?? []) if (linked.has(r.source)) note(`report "${r.name}": pool "${r.source}" runs once per table row; make the report over the pool that holds the table`);
 }
 
 /** Before the child flows start: make sure every row has the child's fields, then copy the asked values. */
@@ -355,15 +383,15 @@ function typeOf(f: FieldSpec): FieldType {
 }
 
 function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
-  if (!pool.name || typeof pool.name !== 'string') fail('a pool has no name');
+  if (!pool.name || typeof pool.name !== 'string') note('a pool has no name');
   checkName(`pool "${pool.name}" rootElement`, pool.rootElement);
 
   const where = `pool "${pool.name}"`;
   const roles = new Set<string>();
 
   for (const r of pool.roles ?? []) {
-    if (!r.name) fail(`${where}: a role has no name`);
-    if (roles.has(r.name)) fail(`${where}: role "${r.name}" is defined twice`);
+    if (!r.name) note(`${where}: a role has no name`);
+    if (roles.has(r.name)) note(`${where}: role "${r.name}" is defined twice`);
 
     roles.add(r.name);
   }
@@ -371,8 +399,8 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
   const seenSections = new Set<string>();
 
   for (const s of sectionsOf(pool)) {
-    if (!s.title) fail(`${where}: a section has no title`);
-    if (seenSections.has(s.title)) fail(`${where}: section "${s.title}" is defined twice`);
+    if (!s.title) note(`${where}: a section has no title`);
+    if (seenSections.has(s.title)) note(`${where}: section "${s.title}" is defined twice`);
 
     seenSections.add(s.title);
 
@@ -381,7 +409,7 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
     for (const f of s.fields ?? []) {
       checkField(`${where} section "${s.title}"`, f, false);
 
-      if (names.has(f.name)) fail(`${where}: field "${f.name}" appears twice (sections share one data root; names must be unique)`);
+      if (names.has(f.name)) note(`${where}: field "${f.name}" appears twice (sections share one data root; names must be unique)`);
 
       names.add(f.name);
     }
@@ -391,45 +419,49 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
 
   for (const s of sectionsOf(pool)) for (const f of s.fields ?? []) all.add(f.name);
 
-  if (all.size === 0) fail(`${where} has no fields: give it \`sections\` (or \`fields\`) so the steps have a form`);
-  if (all.has('Lookups')) fail(`${where}: "Lookups" is reserved`);
-  if (!pool.steps || pool.steps.length === 0) fail(`${where} has no steps`);
+  if (all.size === 0) note(`${where} has no fields: give it \`sections\` (or \`fields\`) so the steps have a form`);
+  if (all.has('Lookups')) note(`${where}: "Lookups" is reserved`);
+  if (!pool.steps || pool.steps.length === 0) {
+    note(`${where} has no steps`);
+
+    return;
+  }
 
   const stepNames = new Set<string>();
 
   for (const st of pool.steps) {
-    if (!st.name) fail(`${where}: a step has no name`);
-    if (stepNames.has(st.name)) fail(`${where}: step "${st.name}" is defined twice`);
+    if (!st.name) note(`${where}: a step has no name`);
+    if (stepNames.has(st.name)) note(`${where}: step "${st.name}" is defined twice`);
 
     stepNames.add(st.name);
   }
 
-  if (pool.steps.filter((s) => s.initiator).length > 1) fail(`${where}: more than one step is marked initiator`);
+  if (pool.steps.filter((s) => s.initiator).length > 1) note(`${where}: more than one step is marked initiator`);
 
   for (const st of pool.steps) {
-    if (st.role && !roles.has(st.role)) fail(`${where} step "${st.name}": role "${st.role}" is not defined in the pool's roles (${[...roles].join(', ') || 'none'})`);
-    if (!st.actions || st.actions.length === 0) fail(`${where} step "${st.name}" has no actions (a step needs at least one button)`);
+    if (st.role && !roles.has(st.role)) note(`${where} step "${st.name}": role "${st.role}" is not defined in the pool's roles (${[...roles].join(', ') || 'none'})`);
+    if (!st.actions || st.actions.length === 0) note(`${where} step "${st.name}" has no actions (a step needs at least one button)`);
 
-    for (const sec of [...(st.readOnly ?? []), ...(st.hidden ?? [])]) if (!seenSections.has(sec)) fail(`${where} step "${st.name}": section "${sec}" does not exist (sections: ${[...seenSections].join(', ')})`);
+    for (const sec of [...(st.readOnly ?? []), ...(st.hidden ?? [])]) if (!seenSections.has(sec)) note(`${where} step "${st.name}": section "${sec}" does not exist (sections: ${[...seenSections].join(', ')})`);
 
     const actionNames = new Set<string>();
 
-    for (const a of st.actions) {
-      if (!a.name) fail(`${where} step "${st.name}": an action has no name`);
-      if (actionNames.has(a.name)) fail(`${where} step "${st.name}": action "${a.name}" appears twice`);
+    for (const a of st.actions ?? []) {
+      if (!a.name) note(`${where} step "${st.name}": an action has no name`);
+      if (actionNames.has(a.name)) note(`${where} step "${st.name}": action "${a.name}" appears twice`);
 
       actionNames.add(a.name);
 
-      if (a.routes && (a.goto || a.gotoAll || a.condition)) fail(`${where} step "${st.name}" action "${a.name}": use either \`routes\` or \`goto\` / \`gotoAll\` / \`condition\`, not both`);
+      if (a.routes && (a.goto || a.gotoAll || a.condition)) note(`${where} step "${st.name}" action "${a.name}": use either \`routes\` or \`goto\` / \`gotoAll\` / \`condition\`, not both`);
 
       for (const { goto: target } of routesOf(a)) {
-        if (!stepNames.has(target)) fail(`${where} step "${st.name}" action "${a.name}": goto "${target}" is not a step of this pool (steps: ${[...stepNames].join(', ')})`);
+        if (!stepNames.has(target)) note(`${where} step "${st.name}" action "${a.name}": goto "${target}" is not a step of this pool (steps: ${[...stepNames].join(', ')})`);
       }
     }
   }
 
   for (const r of pool.roles ?? []) {
-    if (r.personField && !all.has(r.personField.split('/')[0]) && !pool.rowFields?.some((f) => f.name === r.personField)) fail(`${where} role "${r.name}": personField "${r.personField}" is not a field`);
+    if (r.personField && !all.has(r.personField.split('/')[0]) && !pool.rowFields?.some((f) => f.name === r.personField)) note(`${where} role "${r.name}": personField "${r.personField}" is not a field`);
   }
 
 
@@ -441,20 +473,20 @@ function checkField(where: string, f: FieldSpec, inTable: boolean): void {
 
   const type = typeOf(f);
 
-  if (!['text', 'longtext', 'number', 'date', 'datetime', 'checkbox', 'select', 'person', 'file', 'table', 'label'].includes(type)) fail(`${where}: field "${f.name}" has unknown type "${type}" (text, longtext, number, date, datetime, checkbox, select, person, file, table, label)`);
-  if (type === 'select' && !(f.options && f.options.length > 0) && !f.optionsFrom) fail(`${where}: select field "${f.name}" needs \`options\` (or \`optionsFrom\`)`);
+  if (!['text', 'longtext', 'number', 'date', 'datetime', 'checkbox', 'select', 'person', 'file', 'table', 'label'].includes(type)) note(`${where}: field "${f.name}" has unknown type "${type}" (text, longtext, number, date, datetime, checkbox, select, person, file, table, label)`);
+  if (type === 'select' && !(f.options && f.options.length > 0) && !f.optionsFrom) note(`${where}: select field "${f.name}" needs \`options\` (or \`optionsFrom\`)`);
   if (type === 'table') {
-    if (inTable) fail(`${where}: table "${f.name}" cannot be nested in a table (use a separate field or a second pool)`);
-    if (!f.columns || f.columns.length === 0) fail(`${where}: table "${f.name}" needs \`columns\``);
+    if (inTable) note(`${where}: table "${f.name}" cannot be nested in a table (use a separate field or a second pool)`);
+    if (!f.columns || f.columns.length === 0) note(`${where}: table "${f.name}" needs \`columns\``);
 
     checkName(`${where}: table "${f.name}" row`, f.row ?? 'Item');
 
     const seen = new Set<string>(['Id']);
 
-    for (const c of f.columns) {
+    for (const c of f.columns ?? []) {
       checkField(`${where} table "${f.name}"`, c, true);
 
-      if (seen.has(c.name)) fail(`${where}: table "${f.name}" has the column "${c.name}" twice (or uses the reserved name "Id")`);
+      if (seen.has(c.name)) note(`${where}: table "${f.name}" has the column "${c.name}" twice (or uses the reserved name "Id")`);
 
       seen.add(c.name);
     }
@@ -1083,26 +1115,26 @@ function validateReports(spec: ProcessSpec): void {
   const seen = new Set<string>();
 
   for (const r of spec.reports ?? []) {
-    if (!r.name) fail('a report has no name');
-    if (seen.has(r.name)) fail(`report "${r.name}" is defined twice`);
+    if (!r.name) note('a report has no name');
+    if (seen.has(r.name)) note(`report "${r.name}" is defined twice`);
 
     seen.add(r.name);
     checkName(`report "${r.name}" rootElement`, r.rootElement);
 
-    if (taken.has(r.rootElement)) fail(`report "${r.name}": root element "${r.rootElement}" is already used by a pool or another report`);
+    if (taken.has(r.rootElement)) note(`report "${r.name}": root element "${r.rootElement}" is already used by a pool or another report`);
 
     taken.add(r.rootElement);
 
-    if (!poolNames.has(r.source)) fail(`report "${r.name}": source "${r.source}" is not a pool of this spec (pools: ${[...poolNames.keys()].join(', ')})`);
-    if (!r.columns || r.columns.length === 0) fail(`report "${r.name}" needs \`columns\``);
+    if (!poolNames.has(r.source)) note(`report "${r.name}": source "${r.source}" is not a pool of this spec (pools: ${[...poolNames.keys()].join(', ')})`);
+    if (!r.columns || r.columns.length === 0) note(`report "${r.name}" needs \`columns\``);
 
     const names = new Set(['Number', 'Start', 'State', 'Days']);
 
-    for (const c of r.columns) {
+    for (const c of r.columns ?? []) {
       checkName(`report "${r.name}" column name`, c.name);
 
-      if (names.has(c.name)) fail(`report "${r.name}": column "${c.name}" appears twice (Number, Start, State, Days are added automatically)`);
-      if (!c.xpath || /[\s{}"'<>]/.test(c.xpath)) fail(`report "${r.name}" column "${c.name}": xpath must be a plain path under the source pool's root, e.g. "Candidate/Name"`);
+      if (names.has(c.name)) note(`report "${r.name}": column "${c.name}" appears twice (Number, Start, State, Days are added automatically)`);
+      if (!c.xpath || /[\s{}"'<>]/.test(c.xpath)) note(`report "${r.name}" column "${c.name}": xpath must be a plain path under the source pool's root, e.g. "Candidate/Name"`);
 
       names.add(c.name);
     }
@@ -1116,7 +1148,11 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
   const names = new Set<string>();
   const roots = new Set<string>();
 
+  found = [];
   poolRoots = {};
+
+  // A settings pool only opens its form and saves it: without steps it gets exactly that.
+  for (const p of spec.pools) if (p.settings && p.name && !p.steps?.length) p.steps = [{ name: p.name, actions: [{ name: 'Save' }] }];
 
   linkChildPools(spec);
 
@@ -1124,8 +1160,8 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
   for (const r of spec.reports ?? []) r.rootElement ??= typeof r.name === 'string' ? slug(r.name, 'Report') : undefined;
 
   for (const p of spec.pools) {
-    if (names.has(p.name)) fail(`pool "${p.name}" is defined twice`);
-    if (roots.has(p.rootElement as string)) fail(`pools "${spec.pools.find((q) => q !== p && q.rootElement === p.rootElement)?.name}" and "${p.name}" use the same root element "${p.rootElement}"; leave rootElement out of one of them (it is then made from the pool's name)`);
+    if (names.has(p.name)) note(`pool "${p.name}" is defined twice`);
+    if (roots.has(p.rootElement as string)) note(`pools "${spec.pools.find((q) => q !== p && q.rootElement === p.rootElement)?.name}" and "${p.name}" use the same root element "${p.rootElement}"; leave rootElement out of one of them (it is then made from the pool's name)`);
 
     names.add(p.name);
     roots.add(p.rootElement as string);
@@ -1138,10 +1174,13 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
   const starters = new Map<string, string>();
 
   for (const p of spec.pools) {
-    const first = (p.steps.find((x) => x.initiator) ?? p.steps[0]).name;
+    const first = firstStepOf(p)?.name;
+
+    if (!first) continue;
+
     const other = starters.get(first);
 
-    if (other) fail(`pools "${other}" and "${p.name}" both start with a step named "${first}": a flow is started by that name, so give every pool's starting step its own name (for example "${p.name} Entry")`);
+    if (other) note(`pools "${other}" and "${p.name}" both start with a step named "${first}": a flow is started by that name, so give every pool's starting step its own name (for example "${p.name} Entry")`);
 
     starters.set(first, p.name);
   }
@@ -1151,8 +1190,8 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
       const from = f.optionsFrom as NonNullable<FieldSpec['optionsFrom']>;
       const target = spec.pools.find((q) => q.name === from.pool);
 
-      if (!target) fail(`pool "${p.name}" field "${f.name}": optionsFrom.pool "${from.pool}" is not a pool of this spec (pools: ${[...names].join(', ')})`);
-      if (!target.settings) fail(`pool "${p.name}" field "${f.name}": optionsFrom.pool "${from.pool}" must be a settings pool (settings: true) so its data is saved`);
+      if (!target) note(`pool "${p.name}" field "${f.name}": optionsFrom.pool "${from.pool}" is not a pool of this spec (pools: ${[...names].join(', ')})`);
+      else if (!target.settings) note(`pool "${p.name}" field "${f.name}": optionsFrom.pool "${from.pool}" must be a settings pool (settings: true) so its data is saved`);
     }
   }
 
@@ -1163,13 +1202,30 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
       const target = spec.pools.find((q) => q.name === r.fromSetting?.pool);
       const field = target && sectionsOf(target).flatMap((x) => x.fields).find((f) => f.name === r.fromSetting?.field);
 
-      if (!target?.settings) fail(`pool "${p.name}" role "${r.name}": fromSetting.pool "${r.fromSetting.pool}" must be a settings pool of this spec`);
-      if (!field || typeOf(field) !== 'person') fail(`pool "${p.name}" role "${r.name}": fromSetting.field "${r.fromSetting.field}" must be a \`person\` field of pool "${r.fromSetting.pool}"`);
+      if (!target?.settings) note(`pool "${p.name}" role "${r.name}": fromSetting.pool "${r.fromSetting.pool}" must be a settings pool of this spec`);
+      else if (!field || typeOf(field) !== 'person') note(`pool "${p.name}" role "${r.name}": fromSetting.field "${r.fromSetting.field}" must be a \`person\` field of pool "${r.fromSetting.pool}"`);
     }
   }
 
-  validateReports(spec);
+  attempt(() => validateReports(spec));
 
+  if (found.length > 0) {
+    const problems = [...new Set(found)];
+    let partial: string | null = null;
+
+    try {
+      partial = generate(spec, seed);
+    } catch {
+      // too broken to build; the spec mistakes are enough
+    }
+
+    throw new SpecError(problems, partial);
+  }
+
+  return generate(spec, seed);
+}
+
+function generate(spec: ProcessSpec, seed: string): string {
   const usesPerson = spec.pools.some((p) => sectionsOf(p).some((x) => x.fields.some((f) => typeOf(f) === 'person' || (f.columns ?? []).some((c) => typeOf(c) === 'person'))));
   const schemas = [...spec.pools.map(poolSchema), ...(spec.reports ?? []).map(reportSchema)].join('\n');
   const screens = (spec.reports ?? []).map((r) => reportXml(r, poolRoots[r.source], seed));

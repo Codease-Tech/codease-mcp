@@ -141,7 +141,7 @@ if (toplam > 5000) {
     </Schema>
   </Schemas>
   <WebServices>
-    <WebService Name="Libraries" Type="Local" Url="" TestUrl="">
+    <WebService Name="Libraries" Type="JS" Url="" TestUrl="">
       <Contracts>
         <Contract Name="HR" NamespaceURI="">
           <Operations>

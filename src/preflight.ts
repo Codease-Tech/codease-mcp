@@ -2,6 +2,7 @@ import { Script as VmScript } from 'node:vm';
 import type { Element as XElement } from '@xmldom/xmldom';
 import { turkishNames } from './localization.ts';
 import { children, parseXml } from './outline.ts';
+import { platformProblems } from './platform-check.ts';
 
 /**
  * Static check of a process definition before it is sent to the server. The platform's publish validation does not look at scripts or at
@@ -97,6 +98,7 @@ export function preflight(xml: string): string[] {
   const root = parseXml(xml);
   const problems: string[] = [];
 
+  problems.push(...platformProblems(root));
   checkScripts(root, '', problems);
   problems.push(...turkishNames(xml, (name) => /[çğıöşüÇĞİÖŞÜ]/.test(name)));
 

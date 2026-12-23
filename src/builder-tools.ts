@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { tool, type ToolRegistrar } from './tool-registry.ts';
 import { AppError } from './errors.ts';
 import { readProvenance } from './workspace.ts';
-import { buildProcessXml, type ProcessSpec } from './process-builder.ts';
+import { buildProcessXml, SpecError, type ProcessSpec } from './process-builder.ts';
 import { extractOutline, outlineText } from './outline.ts';
 import { preflight } from './preflight.ts';
 import { getContext } from './context.ts';
@@ -25,6 +25,59 @@ spec = { pools: [ {
   reports?: [ { name: "Report screen", rootElement: "XmlName", source: "Pool name whose flows are listed", columns: [ { name: "Position", label: "Position", xpath: "Position" } ], where?: "XQuery condition on $d", summaries?: [ { label: "Total", template: "{{count(Result/Row)}}" } ] } ],
   translations: { tr: { "Send": "Gönder", "Position": "Pozisyon", "Total: {{count(Result/Row)}}": "Toplam: {{count(Result/Row)}}" } } }   // key = the exact English text (a caption; the name where there is no caption; select option texts too), once per text. A missing one is reported with its text   // report = screen with start-date filter, list of the pool's flows (Number, Start, State, Days are automatic) and summary lines`;
 
+/** Rules the check enforces, told up front so that the first spec is already right. */
+export const SPEC_RULES = `RULES (all are checked): every pool has fields and steps, every step at least one action; the STARTING step's name is unique across all pools (never two pools starting with "Settings" or "Execute Task": write "Recruitment Settings", "Offboarding Task"); section titles, field, step and action names are unique in their pool; goto / role / readOnly / hidden / optionsFrom name things that exist; optionsFrom and fromSetting point to a pool with settings: true; a forEach step is not the first step, has exactly one action and no role, and its child pool's first step has a role; a field shared by table and child pool has one type; the source of a report is not a forEach child pool; EVERY visible text has its translation: pool, step, action, role, section, field, table column, option, hint, addLabel, instructions, message, report texts. Give labels real words ("Offboarding types"), never a raw field name.`;
+
+export interface SpecChange { at: Array<string | number>; set?: unknown; remove?: boolean }
+
+const keyOf = (x: unknown): unknown => (x && typeof x === 'object' ? ((x as Record<string, unknown>).name ?? (x as Record<string, unknown>).title) : x);
+
+/** Applies small changes to a kept spec. List members are addressed by name (or title) or index; a new name is appended. */
+export function changeSpec(spec: Record<string, unknown>, changes: SpecChange[]): Record<string, unknown> {
+  const copy = structuredClone(spec);
+
+  for (const { at, set, remove } of changes) {
+    const place = JSON.stringify(at);
+    let node: unknown = copy;
+
+    if (at.length === 0) throw new AppError('A change needs a path in `at`.', 400);
+
+    for (const [i, part] of at.entries()) {
+      const last = i === at.length - 1;
+
+      if (Array.isArray(node)) {
+        const index = typeof part === 'number' ? part : node.findIndex((x) => keyOf(x) === part);
+
+        if (last) {
+          if (remove) {
+            if (index < 0 || index >= node.length) throw new AppError(`Change ${place}: "${part}" is not in the list.`, 400);
+
+            node.splice(index, 1);
+          } else if (index < 0) node.push(set);
+          else node[index] = set;
+        } else if (index < 0 || index >= node.length) throw new AppError(`Change ${place}: "${part}" is not in the list (${node.map(keyOf).join(', ')}).`, 400);
+        else node = node[index];
+      } else if (node && typeof node === 'object') {
+        const object = node as Record<string, unknown>;
+
+        if (last) {
+          if (remove) delete object[part];
+          else object[part] = set;
+        } else {
+          object[part] ??= typeof at[i + 1] === 'number' || LISTS.has(String(part)) ? [] : {};
+          node = object[part];
+        }
+      } else throw new AppError(`Change ${place}: "${part}" cannot be reached.`, 400);
+    }
+  }
+
+  return copy;
+}
+
+const LISTS = new Set(['pools', 'roles', 'sections', 'fields', 'columns', 'options', 'steps', 'actions', 'routes', 'reports', 'summaries', 'readOnly', 'hidden', 'gotoAll']);
+
+const specFile = (path: string): string => `${path}.spec.json`;
+
 /** Registers `design_process`: builds a complete process definition file from a compact spec (see process-builder.ts). */
 export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: string) => string): void {
   target.registerTool(
@@ -33,16 +86,18 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
       description:
         'Builds the COMPLETE process definition (pools, steps, actions with routes, roles, forms with sections / fields / tables, the data model and settings load/save scripts) from a compact JSON spec and writes it into the version file from create_process / open_version / pull_process, replacing its content. ' +
         'A shortcut for the ordinary parts of a new process: the XML has the shape the platform exports, with valid Ids. The design itself comes from the platform knowledge; what the spec cannot express is added to the written file with edit_file afterwards (calling design_process again replaces the whole file, edits included). ' +
-        'Spec errors come back with the exact problem; fix and call again (same file, same spec shape). One call may contain all pools. After it: push_process, then pull_process or describe_form to verify what the server kept. ' +
-        `Format: ${SPEC_HELP}`,
+        'All mistakes come back in one list. The spec is kept: correct it (or extend it later) with `changes` only, never send the whole spec a second time. The first call contains all pools. After it: push_process. ' +
+        `${SPEC_RULES}\nFormat: ${SPEC_HELP}`,
       inputSchema: {
         file: z.string().describe('Path of the version file (the "File:" line of create_process / open_version / pull_process)'),
-        spec: z.record(z.string(), z.unknown()).describe('The process spec object (see the tool description); give the whole spec as one JSON object'),
+        spec: z.record(z.string(), z.unknown()).optional().describe('First call only: the whole process spec as one JSON object (see the tool description)'),
+        changes: z.array(z.object({ at: z.array(z.union([z.string(), z.number()])), set: z.unknown().optional(), remove: z.boolean().optional() })).optional()
+          .describe('Later calls: corrections to the kept spec. `at` = path, list members by name or title, e.g. { at: ["pools","Leave Request","steps","Approval","role"], set: "Manager" }, { at: ["translations","tr","HR Manager"], set: "İK Müdürü" }, { at: ["pools","X","steps","Y"], remove: true }'),
         replaceExisting: z.boolean().optional().describe('true = overwrite a file that already holds pools made by someone else (everything in it is replaced). Default false.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
-    tool<{ file: string; spec: Record<string, unknown>; replaceExisting?: boolean }>(({ file, spec, replaceExisting }) => {
+    tool<{ file: string; spec?: Record<string, unknown>; changes?: SpecChange[]; replaceExisting?: boolean }>(({ file, spec: given, changes, replaceExisting }) => {
       const path = resolveFile(file);
 
       if (!existsSync(path)) throw new AppError(`File not found: ${path}`, 404);
@@ -51,11 +106,33 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
 
       if (!provenance) throw new AppError('This file has no provenance record: only files produced by create_process, open_version or pull_process can be written.', 403);
 
-      const xml = buildProcessXml(spec as unknown as ProcessSpec, provenance.versionId);
-      const { culture } = getContext() ?? {};
-      const problems = [...new Set([...languageProblems(xml, (spec as unknown as ProcessSpec).translations ?? {}, culture ? languageOf(culture) : null), ...preflight(xml)])];
+      const kept = specFile(path);
 
-      if (problems.length > 0) throw new AppError(`The spec has ${problems.length} problem(s); nothing was written. Fix ALL of them, then call design_process again:\n${problems.map((x) => `- ${x}`).join('\n')}`, 400);
+      if (!given && !changes?.length) throw new AppError('Give `spec` (first call) or `changes` (corrections to the kept spec).', 400);
+      if (!given && !existsSync(kept)) throw new AppError('No spec is kept for this file yet: give the whole `spec` once.', 400);
+
+      const base = given ?? (JSON.parse(readFileSync(kept, 'utf8')) as Record<string, unknown>);
+      const spec = changes?.length ? changeSpec(base, changes) : base;
+
+      // Kept also when it has mistakes: the correction is then a few `changes`, not the whole spec again.
+      writeFileSync(kept, JSON.stringify(spec), { mode: 0o600 });
+
+      const { culture } = getContext() ?? {};
+      const problems: string[] = [];
+      let xml: string | null;
+
+      try {
+        xml = buildProcessXml(structuredClone(spec) as unknown as ProcessSpec, provenance.versionId);
+      } catch (e) {
+        if (!(e instanceof SpecError)) throw e;
+
+        problems.push(...e.problems);
+        xml = e.xml;
+      }
+
+      if (xml) problems.push(...languageProblems(xml, (spec as unknown as ProcessSpec).translations ?? {}, culture ? languageOf(culture) : null), ...(problems.length === 0 ? preflight(xml) : []));
+
+      if (problems.length > 0 || !xml) throw new AppError(`The spec has ${new Set(problems).size} problem(s); no process file was written, the spec is kept. Correct ALL of them in one design_process call with \`changes\`:\n${[...new Set(problems)].map((x) => `- ${x}`).join('\n')}`, 400);
 
       const before = readFileSync(path, 'utf8');
       const foreign = [...before.matchAll(/<Pool\s+Id="([^"]+)"/g)].map((m) => m[1]).filter((id) => !xml.includes(`Id="${id}"`));
@@ -66,7 +143,7 @@ export function registerBuilderTools(target: ToolRegistrar, resolveFile: (file: 
 
       writeFileSync(path, xml);
 
-      return [`Process file written: ${path}`, '', outlineText(extractOutline(xml)), '', 'Next step: push_process this file (then pull_process / describe_form to verify what the server kept).'].join('\n');
+      return [`Process file written: ${path}`, '', outlineText(extractOutline(xml)), '', 'Next step: push_process this file.'].join('\n');
     }),
   );
 }

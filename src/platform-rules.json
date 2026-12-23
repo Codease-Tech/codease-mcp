@@ -1,0 +1,4098 @@
+{
+ "controls": {
+  "ActivityStream": "ActivityStream",
+  "ApplyTemplate": "ApplyTemplate",
+  "Button": "Button",
+  "Calendar": "Calendar",
+  "Cell": "Cell",
+  "ChartBase": "ChartBase",
+  "CheckBox": "CheckBox",
+  "ColorPicker": "ColorPicker",
+  "ColumnChart": "ColumnChart",
+  "ColumnContent": "ColumnContent",
+  "ConditionalContent": "ConditionalContent",
+  "ContentType": "ContentType",
+  "ContentTypes": "ContentTypes",
+  "DataSourcesDesigner": "DataSourcesDesigner",
+  "DataTable": "DataTable",
+  "DataTableColumn": "DataTableColumn",
+  "DateTime": "DateTimeBox",
+  "DateTimeBox": "DateTimeBox",
+  "Designer": "Designer",
+  "Discussion": "Discussion",
+  "DropDown": "DropDown",
+  "ExpandingContent": "ExpandingContent",
+  "Expression": "Expression",
+  "File": "File",
+  "FileUpload": "File",
+  "FlowContent": "FlowContent",
+  "GuideMessage": "Message",
+  "Html": "Html",
+  "HtmlBox": "HtmlBox",
+  "HtmlTextBox": "HtmlTextBox",
+  "Hyperlink": "Hyperlink",
+  "Icon": "Icon",
+  "IdentityPicker": "IdentityPicker",
+  "ImageUpload": "ImageUpload",
+  "InlineContent": "InlineContent",
+  "InstanceHistory": "InstanceHistory",
+  "IteratingContent": "IteratingContent",
+  "Label": "Label",
+  "Line": "Line",
+  "LineChart": "LineChart",
+  "ListControl": "ListControl",
+  "Literal": "Label",
+  "LocalizationEditor": "LocalizationEditor",
+  "Message": "Message",
+  "MoneyBox": "MoneyBox",
+  "NumericBox": "NumericBox",
+  "Panel": "Panel",
+  "Pie": "Pie",
+  "PieChart": "PieChart",
+  "ProgressBar": "ProgressBar",
+  "QueryContent": "QueryContent",
+  "RadioList": "RadioList",
+  "Range": "Range",
+  "RepeatingContent": "RepeatingContent",
+  "Resource": "Resource",
+  "RowContent": "RowContent",
+  "RulesDesigner": "RulesDesigner",
+  "Schemas": "Schemas",
+  "ScriptBox": "ScriptBox",
+  "SelectList": "SelectList",
+  "ServiceQueryContent": "ServiceQueryContent",
+  "SlideBar": "Range",
+  "Stage": "Stage",
+  "State": "State",
+  "StyleTextBox": "StyleTextBox",
+  "SystemIconPicker": "SystemIconPicker",
+  "Tab": "Tab",
+  "TabCollection": "TabCollection",
+  "TabbedContent": "TabbedContent",
+  "TableColumn": "TableColumn",
+  "TableContent": "TableContent",
+  "TagList": "TagList",
+  "Template": "Template",
+  "TextBox": "TextBox",
+  "TreePicker": "TreePicker",
+  "UrlPicker": "UrlPicker",
+  "Widget": "Widget",
+  "XQueryBox": "XQueryBox",
+  "XmlQueryContent": "XmlQueryContent",
+  "XmlTextBox": "XmlTextBox",
+  "XslTransform": "XslTransform"
+ },
+ "enums": {
+  "Aggregation": [
+   "None",
+   "Count",
+   "CountDistinct",
+   "Sum",
+   "SumDistinct",
+   "[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Microsoft.Naming\"",
+   "\"CA1704:IdentifiersShouldBeSpelledCorrectly\")]\n        Avg",
+   "[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Microsoft.Naming\"",
+   "\"CA1704:IdentifiersShouldBeSpelledCorrectly\")]\n        AvgDistinct",
+   "Min",
+   "Max"
+  ],
+  "CollapsingType": [
+   "None",
+   "Expanded",
+   "Collapsed"
+  ],
+  "ComparisonOperator": [
+   "None",
+   "Equals",
+   "LessThan",
+   "GreaterThan",
+   "LessThanOrEqualTo",
+   "GreaterThanOrEqualTo",
+   "Different",
+   "Like",
+   "In",
+   "NotIn"
+  ],
+  "ControlSize": [
+   "Small",
+   "Medium",
+   "Big",
+   "Large"
+  ],
+  "DataSource": [
+   "Internal",
+   "External"
+  ],
+  "DataTypes": [
+   "Xml",
+   "JSON"
+  ],
+  "DateTimeFormat": [
+   "Date",
+   "Time",
+   "DateTime"
+  ],
+  "EntryTypes": [
+   "Event",
+   "Task",
+   "Other"
+  ],
+  "FieldType": [
+   "None",
+   "VarChar",
+   "Text",
+   "Int",
+   "Decimal",
+   "Bit",
+   "DateTimeOffset",
+   "Guid",
+   "Xml",
+   "Binary",
+   "Money"
+  ],
+  "FormSectionState": [
+   "Default",
+   "Enabled",
+   "Disabled",
+   "Hidden"
+  ],
+  "HorizontalAlign": [
+   "Left",
+   "Center",
+   "Right"
+  ],
+  "IdentityTypes": [
+   "None",
+   "User",
+   "Group",
+   "Position",
+   "OrganizationUnit"
+  ],
+  "ImageCompression": [
+   "None",
+   "Document",
+   "Web",
+   "EMail",
+   "KeepRatio"
+  ],
+  "Layout": [
+   "Horizontal",
+   "Vertical"
+  ],
+  "LogicalOperator": [
+   "None",
+   "And",
+   "Or"
+  ],
+  "MessageType": [
+   "Info",
+   "Warning",
+   "Error",
+   "Success"
+  ],
+  "ModuleType": [
+   "None",
+   "SubWorkflow",
+   "WebServiceProducer",
+   "Automation",
+   "Event",
+   "EventListener"
+  ],
+  "PrimitiveDataType": [
+   "Text",
+   "Number",
+   "Date",
+   "DateTime"
+  ],
+  "Priority": [
+   "None",
+   "Low",
+   "Normal",
+   "High",
+   "VeryHigh",
+   "Critical"
+  ],
+  "ProgressBarTextFormat": [
+   "Percentage",
+   "Fraction"
+  ],
+  "RelationRule": [
+   "NoAction",
+   "Cascade"
+  ],
+  "RowContentType": [
+   "Section",
+   "Field"
+  ],
+  "SortOrder": [
+   "None",
+   "Ascending",
+   "Descending"
+  ],
+  "SourceType": [
+   "Url",
+   "File"
+  ],
+  "StateComparison": [
+   "Equal",
+   "Minimum"
+  ],
+  "SubWorkflowMode": [
+   "CreateInstancesAndContinue",
+   "SynchronizeChildInstancesAndContinue",
+   "WaitForAllChildsToComplete"
+  ],
+  "TabMode": [
+   "Vertical",
+   "Horizontal"
+  ],
+  "TaskType": [
+   "None",
+   "Normal",
+   "Module"
+  ],
+  "TextBoxType": [
+   "Text",
+   "Password",
+   "EMail",
+   "Tel",
+   "Search",
+   "Url"
+  ],
+  "TriState": [
+   "True",
+   "False",
+   "Inherit"
+  ],
+  "UrlPickerReturnType": [
+   "String",
+   "JSON"
+  ],
+  "WebServiceType": [
+   "WSDL",
+   "REST",
+   "JS"
+  ]
+ },
+ "root": "ProcessDefinition",
+ "types": {
+  "Action": {
+   "attrs": {
+    "BackgroundColor": {
+     "kind": "string"
+    },
+    "Caption": {
+     "kind": "string"
+    },
+    "Color": {
+     "kind": "string"
+    },
+    "Follow": {
+     "kind": "boolean"
+    },
+    "Hidden": {
+     "kind": "boolean"
+    },
+    "Icon": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Order": {
+     "kind": "int32"
+    },
+    "RequireComment": {
+     "kind": "boolean"
+    },
+    "ShowCommentBox": {
+     "kind": "boolean"
+    },
+    "ValidationGroup": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AutoSelectRuleScript": {
+     "type": "Script"
+    },
+    "ConfirmationMessage": null,
+    "Routes": {
+     "list": "Route"
+    },
+    "SelectScript": {
+     "type": "Script"
+    }
+   }
+  },
+  "ActionCollection": {
+   "attrs": {},
+   "items": "Action",
+   "kids": {
+    "Action": {
+     "type": "Action"
+    }
+   },
+   "open": true
+  },
+  "ActivityStream": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "HyperlinkTemplate": null,
+    "ObjectIdXPath": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ApplyTemplate": {
+   "attrs": {
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "SystemForm": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Parameters": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "AutomationTaskConfiguration": {
+   "attrs": {},
+   "kids": {
+    "Script": {
+     "type": "Script"
+    }
+   }
+  },
+  "Block": {
+   "attrs": {
+    "Condition": {
+     "enum": "LogicalOperator",
+     "kind": "enum"
+    },
+    "RepeatXPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Blocks": {
+     "coll": "BlockCollection"
+    },
+    "Criteria": {
+     "coll": "CriteriaCollection"
+    }
+   }
+  },
+  "BlockCollection": {
+   "attrs": {},
+   "items": "Block",
+   "kids": {
+    "Block": {
+     "type": "Block"
+    }
+   },
+   "open": true
+  },
+  "Button": {
+   "attrs": {
+    "Icon": {
+     "kind": "string"
+    },
+    "ValidationGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "HandleScript": {
+     "type": "Script"
+    },
+    "Hints": null,
+    "Label": {
+     "type": "Literal"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Calendar": {
+   "attrs": {
+    "EntryType": {
+     "enum": "EntryTypes",
+     "kind": "enum"
+    },
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "WorkingCalendar": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "ColorXPath": null,
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "EndDateXPath": null,
+    "EntryXPath": null,
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null,
+    "StartDateXPath": null
+   }
+  },
+  "Cell": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ChartBase": {
+   "attrs": {
+    "Dimension": {
+     "kind": "int32"
+    },
+    "Height": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Title": {
+     "type": "Literal"
+    }
+   }
+  },
+  "CheckBox": {
+   "attrs": {
+    "CheckedValue": {
+     "kind": "string"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "UncheckedValue": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Label": {
+     "type": "Literal"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ColorPicker": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Column": {
+   "attrs": {
+    "Align": {
+     "enum": "HorizontalAlign",
+     "kind": "enum"
+    },
+    "Caption": {
+     "kind": "string"
+    },
+    "Formula": {
+     "enum": "Aggregation",
+     "kind": "enum"
+    },
+    "HtmlClass": {
+     "kind": "string"
+    },
+    "Language": {
+     "kind": "string"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "float"
+    },
+    "WidthLG": {
+     "kind": "int32"
+    },
+    "WidthMD": {
+     "kind": "int32"
+    },
+    "WidthSM": {
+     "kind": "int32"
+    },
+    "WidthXS": {
+     "kind": "int32"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CategoryXPath": null,
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "DataXPath": null,
+    "LabelXPath": null,
+    "Properties": null,
+    "ValueXPath": null,
+    "XPath": null
+   }
+  },
+  "ColumnChart": {
+   "attrs": {
+    "Dimension": {
+     "kind": "int32"
+    },
+    "Height": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CategoryXPath": null,
+    "Columns": {
+     "list": "Column"
+    },
+    "DataXPath": null,
+    "LabelXPath": null,
+    "Title": {
+     "type": "Literal"
+    },
+    "ValueXPath": null,
+    "XAxisLabel": {
+     "type": "Literal"
+    },
+    "XPath": null,
+    "YAxisLabel": {
+     "type": "Literal"
+    }
+   },
+   "open": true
+  },
+  "ColumnCollection": {
+   "attrs": {},
+   "items": "Column",
+   "kids": {},
+   "open": true
+  },
+  "ColumnContent": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Columns": {
+     "list": "Column"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ConditionalContent": {
+   "attrs": {
+    "Condition": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Condition": null,
+    "Controls": {
+     "coll": "ControlCollection"
+    }
+   }
+  },
+  "Constraint": {
+   "attrs": {
+    "Id": {
+     "kind": "guid"
+    },
+    "SourceFieldName": {
+     "kind": "string",
+     "required": true
+    },
+    "TargetFieldName": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {},
+   "open": true
+  },
+  "ConstraintCollection": {
+   "attrs": {},
+   "items": "Constraint",
+   "kids": {},
+   "open": true
+  },
+  "ContentType": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "TargetXPath": {
+     "kind": "string"
+    },
+    "TypeXPath": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Profiles": {
+     "list": "ContentTypeProfile"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ContentTypeDataSource": {
+   "attrs": {
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Mappings": {
+     "coll": "MappingCollection"
+    }
+   }
+  },
+  "ContentTypeProfile": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "ProcessId": {
+     "kind": "guid"
+    },
+    "SourceId": {
+     "kind": "guid"
+    },
+    "TemplateName": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "SchemaSet": {
+     "type": "SchemaSet"
+    },
+    "Template": {
+     "type": "Template"
+    }
+   }
+  },
+  "ContentTypes": {
+   "attrs": {
+    "ExpandableDetails": {
+     "kind": "boolean"
+    },
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "RowHeight": {
+     "kind": "int32"
+    },
+    "RowWidth": {
+     "kind": "int32"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowDetailsXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "Details": {
+     "coll": "ControlCollection"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Preview": {
+     "coll": "ControlCollection"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null
+   }
+  },
+  "ControlCollection": {
+   "attrs": {},
+   "items": "controls",
+   "kids": {},
+   "open": true
+  },
+  "Criteria": {
+   "attrs": {
+    "Comparison": {
+     "enum": "ComparisonOperator",
+     "kind": "enum"
+    },
+    "Condition": {
+     "enum": "LogicalOperator",
+     "kind": "enum"
+    },
+    "Formula": {
+     "enum": "Aggregation",
+     "kind": "enum"
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "RepeatXPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Value": null
+   },
+   "open": true
+  },
+  "CriteriaCollection": {
+   "attrs": {},
+   "items": "Criteria",
+   "kids": {},
+   "open": true
+  },
+  "DataColumn": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "Type": {
+     "kind": "string"
+    }
+   },
+   "kids": {},
+   "open": true
+  },
+  "DataColumnCollection": {
+   "attrs": {},
+   "items": "DataColumn",
+   "kids": {},
+   "open": true
+  },
+  "DataExchange": {
+   "attrs": {
+    "AllowExport": {
+     "kind": "boolean"
+    },
+    "AllowImport": {
+     "kind": "boolean"
+    }
+   },
+   "kids": {
+    "Columns": {
+     "list": "DataExchangeColumn"
+    }
+   }
+  },
+  "DataExchangeColumn": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Type": {
+     "enum": "PrimitiveDataType",
+     "kind": "enum"
+    }
+   },
+   "kids": {
+    "XPath": null
+   }
+  },
+  "DataSourceCollection": {
+   "attrs": {},
+   "items": {
+    "ContentTypeDataSource": "ContentTypeDataSource",
+    "ListItemDataSource": "ListItemDataSource",
+    "ScriptDataSource": "ScriptDataSource",
+    "SecurityProfileDataSource": "SecurityProfileDataSource",
+    "TableDataSource": "TableDataSource",
+    "WebServiceDataSource": "WebServiceDataSource",
+    "XmlDataSource": "XmlDataSource",
+    "XmlQueryDataSource": "XmlQueryDataSource"
+   },
+   "kids": {
+    "ContentTypeDataSource": {
+     "type": "ContentTypeDataSource"
+    },
+    "ListItemDataSource": {
+     "type": "ListItemDataSource"
+    },
+    "ScriptDataSource": {
+     "type": "ScriptDataSource"
+    },
+    "SecurityProfileDataSource": {
+     "type": "SecurityProfileDataSource"
+    },
+    "TableDataSource": {
+     "type": "TableDataSource"
+    },
+    "WebServiceDataSource": {
+     "type": "WebServiceDataSource"
+    },
+    "XmlDataSource": {
+     "type": "XmlDataSource"
+    },
+    "XmlQueryDataSource": {
+     "type": "XmlQueryDataSource"
+    }
+   },
+   "open": true
+  },
+  "DataSourcesDesigner": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "DataTable": {
+   "attrs": {
+    "Align": {
+     "enum": "HorizontalAlign",
+     "kind": "enum"
+    },
+    "DataEvent": {
+     "kind": "string"
+    },
+    "DataType": {
+     "enum": "DataTypes",
+     "kind": "enum"
+    },
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "Type": {
+     "enum": "PrimitiveDataType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "Columns": {
+     "coll": "DataColumnCollection"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "DataTable": {
+     "type": "DataTable"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "FilterXPath": null,
+    "Footer": {
+     "type": "Literal"
+    },
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "Label": {
+     "type": "Literal"
+    },
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Properties": null,
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rows": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null,
+    "Template": null
+   }
+  },
+  "DataTableColumn": {
+   "attrs": {
+    "Align": {
+     "enum": "HorizontalAlign",
+     "kind": "enum"
+    },
+    "Type": {
+     "enum": "PrimitiveDataType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Footer": {
+     "type": "Literal"
+    },
+    "Label": {
+     "type": "Literal"
+    },
+    "Template": null
+   }
+  },
+  "DateTimeBox": {
+   "attrs": {
+    "Format": {
+     "enum": "DateTimeFormat",
+     "kind": "enum"
+    },
+    "IsLiteral": {
+     "kind": "boolean"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Designer": {
+   "attrs": {
+    "NamespaceURIXPath": {
+     "kind": "string"
+    },
+    "NamespacesXPath": {
+     "kind": "string"
+    },
+    "RootElementXPath": {
+     "kind": "string"
+    },
+    "SchemaSetXPath": {
+     "kind": "string"
+    },
+    "TemplatesXPath": {
+     "kind": "string"
+    },
+    "VariablesXPath": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "Discussion": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "RichEditor": {
+     "kind": "boolean"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "Type": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "DropDown": {
+   "attrs": {
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "AutoSelectValue": {
+     "kind": "boolean"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "Entry": {
+   "attrs": {
+    "Key": {
+     "kind": "string"
+    },
+    "Translation": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {
+    "Source": null,
+    "Target": null
+   }
+  },
+  "EventConfiguration": {
+   "attrs": {},
+   "kids": {
+    "EventName": null,
+    "HandleScript": {
+     "type": "Script"
+    },
+    "XPath": null
+   }
+  },
+  "ExpandingContent": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Details": {
+     "coll": "ControlCollection"
+    },
+    "Preview": {
+     "coll": "ControlCollection"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Expression": {
+   "attrs": {},
+   "kids": {
+    "Content": null,
+    "FormulaXPath": null,
+    "Hints": null,
+    "TargetXPath": null
+   }
+  },
+  "Field": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "Size": {
+     "kind": "int32"
+    },
+    "Type": {
+     "enum": "FieldType",
+     "kind": "enum",
+     "required": true
+    }
+   },
+   "kids": {
+    "Languages": {
+     "list": "Language"
+    }
+   }
+  },
+  "FieldCollection": {
+   "attrs": {},
+   "items": "Field",
+   "kids": {
+    "Field": {
+     "type": "Field"
+    }
+   },
+   "open": true
+  },
+  "File": {
+   "attrs": {
+    "NameXPath": {
+     "kind": "string"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "FlowContent": {
+   "attrs": {
+    "ColumnCount": {
+     "kind": "int32"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Cells": {
+     "list": "Cell"
+    },
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Form": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "guid"
+    },
+    "MaxWidth": {
+     "kind": "int32"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Contents": {
+     "coll": "ControlCollection"
+    },
+    "Script": {
+     "type": "Script"
+    }
+   }
+  },
+  "FormSection": {
+   "attrs": {
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "State": {
+     "enum": "FormSectionState",
+     "kind": "enum"
+    }
+   },
+   "kids": {}
+  },
+  "FormattingRule": {
+   "attrs": {
+    "BackgroundColor": {
+     "kind": "string"
+    },
+    "Bold": {
+     "kind": "boolean"
+    },
+    "Color": {
+     "kind": "string"
+    },
+    "Disabled": {
+     "enum": "TriState",
+     "kind": "enum"
+    },
+    "Hidden": {
+     "enum": "TriState",
+     "kind": "enum"
+    },
+    "Italic": {
+     "kind": "boolean"
+    }
+   },
+   "kids": {
+    "Condition": {
+     "type": "Script"
+    }
+   }
+  },
+  "HourlyRule": {
+   "attrs": {},
+   "kids": {
+    "Duration": null
+   }
+  },
+  "Html": {
+   "attrs": {},
+   "kids": {
+    "Content": null,
+    "Resources": {
+     "list": "Resource"
+    }
+   }
+  },
+  "HtmlBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "RichEditor": {
+     "kind": "boolean"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "TrackChanges": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AllowCommitChangesXPath": null,
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "HtmlTextBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Hyperlink": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "Text": {
+     "type": "Literal"
+    },
+    "Url": null
+   }
+  },
+  "Icon": {
+   "attrs": {
+    "Size": {
+     "kind": "int32"
+    },
+    "Type": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Package": null,
+    "Type": null
+   }
+  },
+  "IdentityPicker": {
+   "attrs": {
+    "EnabledType": {
+     "kind": "string"
+    },
+    "EnabledTypes": {
+     "enum": "IdentityTypes",
+     "kind": "enum"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "ShowInternals": {
+     "kind": "boolean"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ImageUpload": {
+   "attrs": {
+    "Compression": {
+     "enum": "ImageCompression",
+     "kind": "enum"
+    },
+    "NameXPath": {
+     "kind": "string"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "InlineContent": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "InstanceHistory": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "IteratingContent": {
+   "attrs": {
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null
+   }
+  },
+  "Label": {
+   "attrs": {
+    "Style": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Content": null
+   }
+  },
+  "Language": {
+   "attrs": {
+    "Id": {
+     "kind": "guid"
+    },
+    "Name": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Entries": {
+     "list": "Entry"
+    },
+    "Entry": {
+     "type": "Entry"
+    }
+   }
+  },
+  "Line": {
+   "attrs": {},
+   "kids": {
+    "DataXPath": null,
+    "LabelXPath": null,
+    "XPath": null,
+    "XValueXPath": null,
+    "YValueXPath": null
+   },
+   "open": true
+  },
+  "LineChart": {
+   "attrs": {
+    "Dimension": {
+     "kind": "int32"
+    },
+    "Height": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "DataXPath": null,
+    "LabelXPath": null,
+    "Lines": {
+     "list": "Line"
+    },
+    "Title": {
+     "type": "Literal"
+    },
+    "XAxisLabel": {
+     "type": "Literal"
+    },
+    "XPath": null,
+    "XValueXPath": null,
+    "YAxisLabel": {
+     "type": "Literal"
+    },
+    "YValueXPath": null
+   },
+   "open": true
+  },
+  "ListControl": {
+   "attrs": {
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "ListItem": {
+   "attrs": {},
+   "kids": {},
+   "open": true
+  },
+  "ListItemDataSource": {
+   "attrs": {
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Items": {
+     "list": "ListItem"
+    },
+    "Mappings": {
+     "coll": "MappingCollection"
+    }
+   }
+  },
+  "Literal": {
+   "attrs": {},
+   "kids": {
+    "Content": null
+   }
+  },
+  "Localization": {
+   "attrs": {},
+   "kids": {
+    "Language": {
+     "type": "Language"
+    },
+    "Languages": {
+     "list": "Language"
+    },
+    "Localization": {
+     "type": "Localization"
+    },
+    "Translation": {
+     "type": "Translation"
+    },
+    "Translations": {
+     "list": "Translation"
+    }
+   },
+   "open": true
+  },
+  "LocalizationEditor": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Location": {
+   "attrs": {},
+   "kids": {}
+  },
+  "Mapping": {
+   "attrs": {
+    "Source": {
+     "kind": "string"
+    },
+    "Target": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "MappingCollection": {
+   "attrs": {},
+   "items": "Mapping",
+   "kids": {},
+   "open": true
+  },
+  "Message": {
+   "attrs": {
+    "Date": {
+     "kind": "datetime"
+    },
+    "Id": {
+     "kind": "guid"
+    },
+    "Priority": {
+     "enum": "Priority",
+     "kind": "enum"
+    },
+    "RelatedId": {
+     "kind": "guid"
+    },
+    "Role": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "Services": {
+     "kind": "string"
+    },
+    "Type": {
+     "enum": "MessageType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Attachments": {
+     "list": "MessageAttachment"
+    },
+    "BCC": {
+     "list": "MessageContact"
+    },
+    "Body": null,
+    "CC": {
+     "list": "MessageContact"
+    },
+    "Contact": {
+     "type": "MessageContact"
+    },
+    "Header": {
+     "type": "MessageHeader"
+    },
+    "Headers": {
+     "list": "MessageHeader"
+    },
+    "Label": {
+     "type": "Literal"
+    },
+    "References": {
+     "type": "MessageHeader"
+    },
+    "ReplyTo": {
+     "list": "MessageContact"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "Signature": null,
+    "Subject": null,
+    "To": {
+     "list": "MessageContact"
+    }
+   }
+  },
+  "MessageAttachment": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "MimeType": {
+     "kind": "string",
+     "required": true
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {
+    "Data": null
+   }
+  },
+  "MessageContact": {
+   "attrs": {
+    "Address": {
+     "kind": "string"
+    },
+    "DisplayName": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Contact": {
+     "type": "MessageContact"
+    }
+   }
+  },
+  "MessageHeader": {
+   "attrs": {
+    "Name": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {},
+   "open": true
+  },
+  "MoneyBox": {
+   "attrs": {
+    "Decimals": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "ShowDigits": {
+     "kind": "boolean"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Namespace": {
+   "attrs": {
+    "NamespaceURI": {
+     "kind": "string"
+    },
+    "Prefix": {
+     "kind": "string"
+    },
+    "SchemaLocation": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "Notification": {
+   "attrs": {
+    "Duration": {
+     "kind": "string"
+    },
+    "Template": {
+     "kind": "guid"
+    },
+    "UseDefault": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "NumericBox": {
+   "attrs": {
+    "Decimals": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "ShowDigits": {
+     "kind": "boolean"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Order": {
+   "attrs": {
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "Type": {
+     "enum": "SortOrder",
+     "kind": "enum"
+    }
+   },
+   "kids": {}
+  },
+  "OrderCollection": {
+   "attrs": {},
+   "items": "Order",
+   "kids": {},
+   "open": true
+  },
+  "Panel": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Parameter": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    }
+   },
+   "kids": {},
+   "open": true
+  },
+  "ParameterCollection": {
+   "attrs": {},
+   "items": "Parameter",
+   "kids": {},
+   "open": true
+  },
+  "Pie": {
+   "attrs": {},
+   "kids": {
+    "LabelXPath": null,
+    "ValueUnitXPath": null,
+    "ValueXPath": null,
+    "XPath": null
+   },
+   "open": true
+  },
+  "PieChart": {
+   "attrs": {
+    "Dimension": {
+     "kind": "int32"
+    },
+    "Height": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "DataFormat": null,
+    "LabelXPath": null,
+    "Pies": {
+     "list": "Pie"
+    },
+    "Title": {
+     "type": "Literal"
+    },
+    "ValueUnitXPath": null,
+    "ValueXPath": null,
+    "XPath": null
+   }
+  },
+  "Pool": {
+   "attrs": {
+    "DefaultForm": {
+     "kind": "guid"
+    },
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "IsAdministrative": {
+     "kind": "boolean"
+    },
+    "IsAnonymouslyAccessible": {
+     "kind": "boolean"
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "RootElement": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "ClosingWork": {
+     "type": "Script"
+    },
+    "DocumentationUrl": null,
+    "ExecutionWork": {
+     "type": "Script"
+    },
+    "Forms": {
+     "list": "Form"
+    },
+    "MessageTemplates": null,
+    "OpeningWork": {
+     "type": "Script"
+    },
+    "Roles": {
+     "list": "Role"
+    },
+    "SupportUrl": null,
+    "Tasks": {
+     "coll": "TaskCollection"
+    },
+    "Templates": {
+     "coll": "TemplateCollection"
+    },
+    "TerminationWork": {
+     "type": "Script"
+    },
+    "Variables": {
+     "list": "Variable"
+    }
+   },
+   "open": true
+  },
+  "PrintTemplate": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    }
+   },
+   "kids": {}
+  },
+  "PrintTemplateCollection": {
+   "attrs": {},
+   "items": "PrintTemplate",
+   "kids": {},
+   "open": true
+  },
+  "ProcessDefinition": {
+   "attrs": {
+    "Version": {
+     "kind": "int32"
+    }
+   },
+   "kids": {
+    "ContentTypes": {
+     "list": "ContentTypeProfile"
+    },
+    "ExternalXmlSchemas": {
+     "type": "SchemaSet"
+    },
+    "FormData": null,
+    "FormTemplates": {
+     "list": "Template"
+    },
+    "Localization": {
+     "type": "Localization"
+    },
+    "Namespaces": {
+     "list": "Namespace"
+    },
+    "Pools": {
+     "list": "Pool"
+    },
+    "SchemaSet": null,
+    "Schemas": {
+     "list": "Schema"
+    },
+    "Screens": {
+     "list": "Screen"
+    },
+    "WebServices": {
+     "list": "WebService"
+    },
+    "XmlSchemas": {
+     "type": "SchemaSet"
+    }
+   },
+   "open": true
+  },
+  "ProgressBar": {
+   "attrs": {
+    "Format": {
+     "enum": "ProgressBarTextFormat",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "MaximumXPath": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   }
+  },
+  "Query": {
+   "attrs": {
+    "Id": {
+     "kind": "string"
+    },
+    "IncludeAllColumns": {
+     "kind": "boolean"
+    },
+    "MaxLength": {
+     "kind": "int32"
+    },
+    "MaximumRows": {
+     "kind": "int32"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Start": {
+     "kind": "int32"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Columns": {
+     "coll": "ColumnCollection"
+    },
+    "Order": {
+     "coll": "OrderCollection"
+    },
+    "Parameters": null,
+    "SubQueries": {
+     "list": "Query"
+    },
+    "Where": {
+     "type": "Block"
+    }
+   }
+  },
+  "QueryContent": {
+   "attrs": {
+    "AutoSearch": {
+     "kind": "boolean"
+    },
+    "AutoSelectAll": {
+     "kind": "boolean"
+    },
+    "ClearFirst": {
+     "kind": "boolean"
+    },
+    "DataEvent": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ValidationGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Filter": {
+     "coll": "ControlCollection"
+    },
+    "HierarchyColumn": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "Query": {
+     "type": "Query"
+    },
+    "RowIdXPath": null,
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SearchScript": {
+     "type": "Script"
+    },
+    "TargetXPath": null
+   }
+  },
+  "RadioList": {
+   "attrs": {
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "Layout": {
+     "enum": "Layout",
+     "kind": "enum"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "Range": {
+   "attrs": {
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "MaximumXPath": null,
+    "MinimumXPath": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "StepXPath": null,
+    "ValueXPath": null
+   }
+  },
+  "Relation": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "Rule": {
+     "enum": "RelationRule",
+     "kind": "enum"
+    },
+    "TargetSchemaName": {
+     "kind": "string"
+    },
+    "TargetTableName": {
+     "kind": "string",
+     "required": true
+    },
+    "Type": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Constraints": {
+     "coll": "ConstraintCollection"
+    }
+   },
+   "open": true
+  },
+  "RelationCollection": {
+   "attrs": {},
+   "items": "Relation",
+   "kids": {},
+   "open": true
+  },
+  "RepeatingContent": {
+   "attrs": {
+    "ExpandableDetails": {
+     "kind": "boolean"
+    },
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "RowHeight": {
+     "kind": "int32"
+    },
+    "RowWidth": {
+     "kind": "int32"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowDetailsXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "Details": {
+     "coll": "ControlCollection"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Preview": {
+     "coll": "ControlCollection"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null
+   }
+  },
+  "Resource": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Source": {
+     "enum": "SourceType",
+     "kind": "enum"
+    },
+    "Store": {
+     "kind": "boolean"
+    },
+    "Url": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "Result": {
+   "attrs": {},
+   "kids": {
+    "Name": null,
+    "NamespaceURI": null
+   }
+  },
+  "Role": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {
+    "Identity": {
+     "type": "Script"
+    }
+   }
+  },
+  "Route": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Instructions": {
+     "kind": "string"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Target": {
+     "kind": "guid",
+     "required": true
+    }
+   },
+   "kids": {
+    "Instructions": null,
+    "ValidationScript": {
+     "type": "Script"
+    }
+   }
+  },
+  "RowContent": {
+   "attrs": {
+    "Collapsing": {
+     "enum": "CollapsingType",
+     "kind": "enum"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "Type": {
+     "enum": "RowContentType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Column": {
+     "type": "Column"
+    },
+    "Columns": {
+     "list": "Column"
+    },
+    "Label": {
+     "type": "Literal"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   },
+   "open": true
+  },
+  "RuleCollection": {
+   "attrs": {},
+   "items": {
+    "FormattingRule": "FormattingRule",
+    "ValidationRule": "ValidationRule"
+   },
+   "kids": {
+    "FormattingRule": {
+     "type": "FormattingRule"
+    },
+    "ValidationRule": {
+     "type": "ValidationRule"
+    }
+   },
+   "open": true
+  },
+  "RulesDesigner": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "Schedule": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    }
+   },
+   "kids": {},
+   "open": true
+  },
+  "Schema": {
+   "attrs": {
+    "Connection": {
+     "kind": "string"
+    },
+    "DataStore": {
+     "kind": "guid"
+    },
+    "Id": {
+     "kind": "guid"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Prefix": {
+     "kind": "string"
+    },
+    "Source": {
+     "enum": "DataSource",
+     "kind": "enum"
+    }
+   },
+   "kids": {
+    "Tables": {
+     "coll": "TableCollection"
+    }
+   },
+   "open": true
+  },
+  "SchemaSet": {
+   "attrs": {},
+   "kids": {},
+   "open": true
+  },
+  "Schemas": {
+   "attrs": {
+    "ExpandableDetails": {
+     "kind": "boolean"
+    },
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "RowHeight": {
+     "kind": "int32"
+    },
+    "RowWidth": {
+     "kind": "int32"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowDetailsXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "Details": {
+     "coll": "ControlCollection"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Preview": {
+     "coll": "ControlCollection"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null
+   }
+  },
+  "Screen": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "IsAdministrativeDashboard": {
+     "kind": "boolean"
+    },
+    "IsAnonymouslyAccessible": {
+     "kind": "boolean"
+    },
+    "IsDashboard": {
+     "kind": "boolean"
+    },
+    "MaxWidth": {
+     "kind": "int32"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "Order": {
+     "kind": "int32"
+    },
+    "RootElement": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Contents": {
+     "coll": "ControlCollection"
+    },
+    "FormSections": {
+     "list": "FormSection"
+    },
+    "Script": {
+     "type": "Script"
+    }
+   }
+  },
+  "Script": {
+   "attrs": {},
+   "kids": {},
+   "open": true
+  },
+  "ScriptBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "ScriptDataSource": {
+   "attrs": {
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "Source": {
+     "type": "Script"
+    }
+   }
+  },
+  "SecurityProfileDataSource": {
+   "attrs": {
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Mappings": {
+     "coll": "MappingCollection"
+    }
+   }
+  },
+  "SelectList": {
+   "attrs": {
+    "AllowNew": {
+     "kind": "boolean"
+    },
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "MinLength": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "Create": {
+     "coll": "ControlCollection"
+    },
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "ServiceQueryContent": {
+   "attrs": {
+    "AutoSearch": {
+     "kind": "boolean"
+    },
+    "ClearFirst": {
+     "kind": "boolean"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ValidationGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Filter": {
+     "coll": "ControlCollection"
+    },
+    "ItemXPath": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "TargetXPath": null,
+    "WebServiceDataSource": {
+     "type": "WebServiceDataSource"
+    }
+   }
+  },
+  "Stage": {
+   "attrs": {
+    "Comparison": {
+     "enum": "StateComparison",
+     "kind": "enum"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "CurrentStyle": {
+     "type": "Style"
+    },
+    "NextStyle": {
+     "type": "Style"
+    },
+    "PreviousStyle": {
+     "type": "Style"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "States": {
+     "list": "State"
+    },
+    "ValueXPath": null
+   }
+  },
+  "State": {
+   "attrs": {},
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "ValueXPath": null
+   }
+  },
+  "Style": {
+   "attrs": {
+    "BackgroundColor": {
+     "kind": "string"
+    },
+    "Bold": {
+     "kind": "boolean"
+    },
+    "Color": {
+     "kind": "string"
+    },
+    "Italic": {
+     "kind": "boolean"
+    }
+   },
+   "kids": {}
+  },
+  "StyleTextBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "SubWorkflowTaskConfiguration": {
+   "attrs": {
+    "Mode": {
+     "enum": "SubWorkflowMode",
+     "kind": "enum"
+    },
+    "Pool": {
+     "kind": "guid"
+    },
+    "Task": {
+     "kind": "guid"
+    }
+   },
+   "kids": {
+    "ConditionXPath": null,
+    "RowIdXPath": null,
+    "SyncXPath": null,
+    "XPath": null
+   }
+  },
+  "SystemIconPicker": {
+   "attrs": {
+    "Icon": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Tab": {
+   "attrs": {
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Label": {
+     "type": "Literal"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "TabCollection": {
+   "attrs": {},
+   "items": "Tab",
+   "kids": {},
+   "open": true
+  },
+  "TabbedContent": {
+   "attrs": {
+    "Mode": {
+     "enum": "TabMode",
+     "kind": "enum"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "ActiveTabXPath": {
+     "type": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "Tabs": {
+     "coll": "TabCollection"
+    }
+   }
+  },
+  "Table": {
+   "attrs": {
+    "AuthorizeBy": {
+     "kind": "guid"
+    },
+    "Id": {
+     "kind": "guid"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "PrimaryKey": {
+     "kind": "guid"
+    }
+   },
+   "kids": {
+    "Data": {
+     "type": "DataTable"
+    },
+    "Fields": {
+     "coll": "FieldCollection"
+    },
+    "InitialData": {
+     "type": "DataTable"
+    },
+    "Relations": {
+     "coll": "RelationCollection"
+    }
+   },
+   "open": true
+  },
+  "TableCollection": {
+   "attrs": {},
+   "items": "Table",
+   "kids": {},
+   "open": true
+  },
+  "TableColumn": {
+   "attrs": {
+    "Align": {
+     "enum": "HorizontalAlign",
+     "kind": "enum"
+    },
+    "RepeatingCount": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "Width": {
+     "kind": "float"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Controls": {
+     "coll": "ControlCollection"
+    },
+    "Footer": {
+     "type": "Literal"
+    },
+    "Label": {
+     "type": "Literal"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "TableContent": {
+   "attrs": {
+    "HierarchyXPath": {
+     "kind": "string"
+    },
+    "ItemXPath": {
+     "kind": "string"
+    },
+    "ListXPath": {
+     "kind": "string"
+    },
+    "MaxHeight": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ShowBlankSlate": {
+     "kind": "boolean"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "AddNewLabel": {
+     "type": "Literal"
+    },
+    "AllowDeleteAllXPath": null,
+    "AllowDeleteXPath": null,
+    "AllowMoveUpDownXPath": null,
+    "AllowMovingXPath": null,
+    "AllowNewXPath": null,
+    "BlankSlate": {
+     "coll": "ControlCollection"
+    },
+    "Columns": {
+     "list": "TableColumn"
+    },
+    "DataExchange": {
+     "type": "DataExchange"
+    },
+    "Editor": {
+     "coll": "ControlCollection"
+    },
+    "FilterXPath": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "ItemsRootXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "RowIdXPath": null,
+    "RowRules": {
+     "coll": "RuleCollection"
+    },
+    "RowScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "SortXPath": null
+   }
+  },
+  "TableDataSource": {
+   "attrs": {
+    "HierarchyColumn": {
+     "kind": "string"
+    },
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "Query": {
+     "type": "Query"
+    }
+   }
+  },
+  "TagList": {
+   "attrs": {
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "ItemXPath": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "Task": {
+   "attrs": {
+    "Caption": {
+     "kind": "string"
+    },
+    "DeadlineAction": {
+     "kind": "guid"
+    },
+    "Duration": {
+     "kind": "string"
+    },
+    "ExecuteDelayed": {
+     "kind": "boolean"
+    },
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "IsInitiator": {
+     "kind": "boolean"
+    },
+    "LockXPath": {
+     "kind": "string"
+    },
+    "MaxIdleTime": {
+     "kind": "string"
+    },
+    "Module": {
+     "enum": "ModuleType",
+     "kind": "enum"
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    },
+    "Type": {
+     "enum": "TaskType",
+     "kind": "enum"
+    }
+   },
+   "kids": {
+    "Actions": {
+     "coll": "ActionCollection"
+    },
+    "Configurations": {
+     "coll": "TaskConfigurationCollection"
+    },
+    "Evaluation": {
+     "type": "TaskEvaluator"
+    },
+    "PostWork": {
+     "type": "Script"
+    },
+    "PreWork": {
+     "type": "Script"
+    },
+    "Variables": {
+     "list": "VariableReference"
+    }
+   },
+   "open": true
+  },
+  "TaskCollection": {
+   "attrs": {},
+   "items": "Task",
+   "kids": {},
+   "open": true
+  },
+  "TaskConfigurationCollection": {
+   "attrs": {},
+   "items": {
+    "Automation": "AutomationTaskConfiguration",
+    "Event": "EventConfiguration",
+    "SubWorkflow": "SubWorkflowTaskConfiguration",
+    "User": "UserTaskConfiguration",
+    "WebServiceProducer": "WebServiceProducerConfiguration"
+   },
+   "kids": {
+    "Automation": {
+     "type": "AutomationTaskConfiguration"
+    },
+    "Event": {
+     "type": "EventConfiguration"
+    },
+    "SubWorkflow": {
+     "type": "SubWorkflowTaskConfiguration"
+    },
+    "User": {
+     "type": "UserTaskConfiguration"
+    },
+    "WebServiceProducer": {
+     "type": "WebServiceProducerConfiguration"
+    }
+   },
+   "open": true
+  },
+  "TaskEvaluator": {
+   "attrs": {
+    "Enabled2": {
+     "kind": "boolean"
+    },
+    "RunImmediately": {
+     "kind": "boolean"
+    }
+   },
+   "kids": {
+    "Operation": {
+     "type": "Script"
+    },
+    "Rule": {
+     "type": "HourlyRule"
+    },
+    "Schedule": {
+     "type": "Schedule"
+    }
+   },
+   "open": true
+  },
+  "Template": {
+   "attrs": {
+    "ContentType": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "guid"
+    },
+    "Name": {
+     "kind": "string"
+    },
+    "NamespaceURI": {
+     "kind": "string"
+    },
+    "RootElement": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Content": null,
+    "Contents": {
+     "coll": "ControlCollection"
+    },
+    "Message": null,
+    "Subject": null
+   },
+   "open": true
+  },
+  "TemplateCollection": {
+   "attrs": {},
+   "items": "Template",
+   "kids": {},
+   "open": true
+  },
+  "TextBox": {
+   "attrs": {
+    "InputMask": {
+     "kind": "string"
+    },
+    "MaxLength": {
+     "kind": "int32"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "Type": {
+     "enum": "TextBoxType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "Translation": {
+   "attrs": {
+    "Entity": {
+     "kind": "boolean"
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {
+    "Location": {
+     "type": "Location"
+    },
+    "Locations": {
+     "list": "Location"
+    }
+   }
+  },
+  "TreePicker": {
+   "attrs": {
+    "AutoCreateCaption": {
+     "kind": "boolean"
+    },
+    "EnableTyping": {
+     "kind": "boolean"
+    },
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "CaptionXPath": null,
+    "DataSources": {
+     "coll": "DataSourceCollection"
+    },
+    "Hints": null,
+    "MonitoredXPaths": {
+     "list": "XPath"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "ValueXPath": null
+   },
+   "open": true
+  },
+  "UrlPicker": {
+   "attrs": {
+    "ReturnType": {
+     "enum": "UrlPickerReturnType",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "PickUrl": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "Text": {
+     "type": "Literal"
+    },
+    "Url": null
+   }
+  },
+  "UserTaskConfiguration": {
+   "attrs": {
+    "AllowDefaultPrint": {
+     "kind": "boolean"
+    },
+    "DeadlineNotify": {
+     "kind": "boolean"
+    },
+    "Form": {
+     "kind": "guid"
+    },
+    "Instructions": {
+     "kind": "string"
+    },
+    "IsHidden": {
+     "kind": "boolean"
+    },
+    "Role": {
+     "kind": "guid"
+    },
+    "WatcherRole": {
+     "kind": "guid"
+    }
+   },
+   "kids": {
+    "Deadline": {
+     "type": "Notification"
+    },
+    "FirstNotification": {
+     "type": "Notification"
+    },
+    "FirstReminder": {
+     "type": "Notification"
+    },
+    "FormSections": {
+     "list": "FormSection"
+    },
+    "Instructions": null,
+    "PrintTemplates": {
+     "coll": "PrintTemplateCollection"
+    },
+    "RepeatingReminder": {
+     "type": "Notification"
+    },
+    "WatcherNotification": {
+     "type": "Notification"
+    }
+   }
+  },
+  "ValidationRule": {
+   "attrs": {
+    "Group": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Condition": {
+     "type": "Script"
+    },
+    "Label": {
+     "type": "Literal"
+    }
+   }
+  },
+  "Variable": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "Name": {
+     "kind": "string",
+     "required": true
+    }
+   },
+   "kids": {}
+  },
+  "VariableReference": {
+   "attrs": {
+    "Id": {
+     "kind": "guid",
+     "required": true
+    },
+    "VariableId": {
+     "kind": "guid",
+     "required": true
+    }
+   },
+   "kids": {}
+  },
+  "WebService": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "TestUrl": {
+     "kind": "string"
+    },
+    "Type": {
+     "enum": "WebServiceType",
+     "kind": "enum"
+    },
+    "Url": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Configuration": null,
+    "Contracts": {
+     "list": "WebServiceContract"
+    },
+    "Endpoints": {
+     "list": "WebServiceEndpoint"
+    }
+   },
+   "open": true
+  },
+  "WebServiceContract": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "NamespaceURI": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Configuration": null,
+    "Operation": {
+     "type": "WebServiceOperation"
+    },
+    "Operations": {
+     "list": "WebServiceOperation"
+    }
+   }
+  },
+  "WebServiceDataSource": {
+   "attrs": {
+    "Contract": {
+     "kind": "string"
+    },
+    "Operation": {
+     "kind": "string"
+    },
+    "Process": {
+     "kind": "string"
+    },
+    "Root": {
+     "kind": "string"
+    },
+    "Service": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Input": null,
+    "ItemXPath": null,
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "Name": null,
+    "NamespaceURI": null,
+    "Output": {
+     "type": "Result"
+    }
+   }
+  },
+  "WebServiceEndpoint": {
+   "attrs": {
+    "Contract": {
+     "kind": "string"
+    },
+    "Name": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "WebServiceMessage": {
+   "attrs": {
+    "Action": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Body": {
+     "type": "WebServiceMessageBody"
+    },
+    "Header": {
+     "type": "WebServiceMessageHeader"
+    },
+    "Headers": {
+     "list": "WebServiceMessageHeader"
+    }
+   }
+  },
+  "WebServiceMessageBody": {
+   "attrs": {
+    "WrapperName": {
+     "kind": "string"
+    },
+    "WrapperNamespaceURI": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Part": {
+     "type": "WebServiceMessagePart"
+    },
+    "Parts": {
+     "list": "WebServiceMessagePart"
+    }
+   }
+  },
+  "WebServiceMessageHeader": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "NamespaceURI": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "WebServiceMessagePart": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    },
+    "NamespaceURI": {
+     "kind": "string"
+    }
+   },
+   "kids": {}
+  },
+  "WebServiceOperation": {
+   "attrs": {
+    "Name": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Code": {
+     "type": "Script"
+    },
+    "Input": {
+     "type": "WebServiceMessage"
+    },
+    "Output": {
+     "type": "WebServiceMessage"
+    }
+   },
+   "open": true
+  },
+  "WebServiceProducerConfiguration": {
+   "attrs": {},
+   "kids": {}
+  },
+  "Widget": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "InitializeScript": {
+     "type": "Script"
+    },
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "XPath": {
+   "attrs": {},
+   "kids": {}
+  },
+  "XQueryBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "XmlDataSource": {
+   "attrs": {
+    "Root": {
+     "kind": "string"
+    },
+    "SourceXPath": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "SourceXPath": null
+   }
+  },
+  "XmlQueryContent": {
+   "attrs": {
+    "AutoSearch": {
+     "kind": "boolean"
+    },
+    "ClearFirst": {
+     "kind": "boolean"
+    },
+    "Collection": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "string"
+    },
+    "SectionName": {
+     "kind": "string"
+    },
+    "ValidationGroup": {
+     "kind": "string"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Filter": {
+     "coll": "ControlCollection"
+    },
+    "ItemXPath": null,
+    "Parameters": {
+     "coll": "ParameterCollection"
+    },
+    "Query": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    },
+    "TargetXPath": null
+   }
+  },
+  "XmlQueryDataSource": {
+   "attrs": {
+    "Collection": {
+     "kind": "string"
+    },
+    "Id": {
+     "kind": "string"
+    },
+    "Root": {
+     "kind": "string"
+    },
+    "TextFormat": {
+     "kind": "string"
+    },
+    "ValueFormat": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Collection": null,
+    "HierarchyXPath": null,
+    "ItemXPath": null,
+    "Mappings": {
+     "coll": "MappingCollection"
+    },
+    "Parameters": {
+     "coll": "ParameterCollection"
+    },
+    "Query": null
+   }
+  },
+  "XmlTextBox": {
+   "attrs": {
+    "RequiredForGroup": {
+     "kind": "string"
+    },
+    "Size": {
+     "enum": "ControlSize",
+     "kind": "enum"
+    },
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "Hints": null,
+    "PlaceHolder": null,
+    "Rules": {
+     "coll": "RuleCollection"
+    }
+   }
+  },
+  "XslTransform": {
+   "attrs": {
+    "XPath": {
+     "kind": "string"
+    }
+   },
+   "kids": {
+    "TargetXPath": null
+   },
+   "open": true
+  }
+ }
+}

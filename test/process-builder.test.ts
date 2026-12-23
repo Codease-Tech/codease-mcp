@@ -49,7 +49,7 @@ const fails = (mutate: (s: ProcessSpec) => void, pattern: RegExp): void => {
 };
 
 test('builder: every spec mistake gets a precise message', () => {
-  fails((s) => (s.pools[0].steps = []), /has no steps/);
+  fails((s) => (s.pools[1].steps = []), /has no steps/);
   fails((s) => (s.pools[1].rootElement = 'Bad Name'), /not a valid XML name/);
   fails((s) => (s.pools[1].steps[0].actions[0].goto = 'Nowhere'), /goto "Nowhere"/);
   fails((s) => (s.pools[1].steps[1].role = 'Ghost'), /role "Ghost"/);

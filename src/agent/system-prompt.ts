@@ -6,7 +6,7 @@ import { knowledgeRoot } from '../knowledge/store.ts';
 import { resolveKnowledgePath } from '../platform-knowledge.ts';
 import type { Locale } from '../i18n/index.ts';
 /** Rule files that every session needs before any change: put into the prompt itself, because a model that is only told to read them skips them. */
-const ALWAYS_LOADED = ['referans/00-izin-verilenler.md', 'referans/05-lokalizasyon.md', 'referans/07-tuzaklar.md'];
+const ALWAYS_LOADED = ['referans/00-izin-verilenler.md', 'referans/01-surec-tanimi-xml.md', 'referans/04-form-ve-ekran.md', 'referans/05-lokalizasyon.md', 'referans/07-tuzaklar.md'];
 export const PROMPT_PATH = fileURLToPath(new URL('./prompts/system.md', import.meta.url));
 
 /** The language the model must answer in, per locale (the prompt itself is English). */

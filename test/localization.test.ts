@@ -70,7 +70,7 @@ test('design_process: for a Turkish user a spec that breaks the rule writes noth
   const run = (spec: unknown) => runInContext(context, () => collector.call('design_process', { file, spec }));
   const refused = await run(changed((s) => delete s.translations));
   assert.equal(refused.error, true);
-  assert.match(refused.text, /nothing was written[\s\S]*translations\.tr/);
+  assert.match(refused.text, /no process file was written[\s\S]*translations\.tr/);
   assert.equal(readFileSync(file, 'utf8'), '<ProcessDefinition Version="4" />');
 
   const written = await run(SPEC);
