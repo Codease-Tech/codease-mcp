@@ -382,6 +382,29 @@ function typeOf(f: FieldSpec): FieldType {
   return f.type ?? 'text';
 }
 
+/** What each part of a spec may contain. Anything else would be ignored without a word, so it is reported. */
+const KEYS: Record<string, string[]> = {
+  spec: ['pools', 'reports', 'translations'],
+  pool: ['name', 'rootElement', 'administrative', 'settings', 'roles', 'sections', 'fields', 'steps', 'rowFields'],
+  role: ['name', 'caption', 'personField', 'fromSetting', 'peopleField', 'fallbackFromSetting', 'script'],
+  section: ['title', 'fields'],
+  field: ['name', 'label', 'type', 'required', 'options', 'optionsFrom', 'columns', 'row', 'width', 'hint', 'decimals', 'text', 'showIf', 'maxLength', 'inputType', 'invalidIf', 'lookupKey', 'addLabel', 'rowExtras'],
+  step: ['name', 'initiator', 'role', 'instructions', 'readOnly', 'hidden', 'preWork', 'postWork', 'actions', 'forEach'],
+  action: ['name', 'caption', 'goto', 'gotoAll', 'validate', 'style', 'requireComment', 'confirm', 'condition', 'routes'],
+  report: ['name', 'rootElement', 'source', 'columns', 'where', 'summaries'],
+};
+const KEY_ADVICE: Record<string, string> = { 'field.readOnly': 'put the field into its own section and name that section in `readOnly` of the steps' };
+
+function checkKeys(kind: string, where: string, value: object): void {
+  for (const key of Object.keys(value)) {
+    if (KEYS[kind].includes(key)) continue;
+
+    const advice = KEY_ADVICE[`${kind}.${key}`];
+
+    note(`${where}: a ${kind} has no \`${key}\`; it would be ignored${advice ? `: ${advice}` : `. Known: ${KEYS[kind].filter((k) => !['rowFields', 'lookupKey', 'rowExtras'].includes(k)).join(', ')}`}`);
+  }
+}
+
 function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
   if (!pool.name || typeof pool.name !== 'string') note('a pool has no name');
   checkName(`pool "${pool.name}" rootElement`, pool.rootElement);
@@ -389,7 +412,10 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
   const where = `pool "${pool.name}"`;
   const roles = new Set<string>();
 
+  checkKeys('pool', where, pool);
+
   for (const r of pool.roles ?? []) {
+    checkKeys('role', `${where} role "${r.name}"`, r);
     if (!r.name) note(`${where}: a role has no name`);
     if (roles.has(r.name)) note(`${where}: role "${r.name}" is defined twice`);
 
@@ -399,6 +425,7 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
   const seenSections = new Set<string>();
 
   for (const s of sectionsOf(pool)) {
+    checkKeys('section', `${where} section "${s.title}"`, s);
     if (!s.title) note(`${where}: a section has no title`);
     if (seenSections.has(s.title)) note(`${where}: section "${s.title}" is defined twice`);
 
@@ -439,6 +466,7 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
   if (pool.steps.filter((s) => s.initiator).length > 1) note(`${where}: more than one step is marked initiator`);
 
   for (const st of pool.steps) {
+    checkKeys('step', `${where} step "${st.name}"`, st);
     if (st.role && !roles.has(st.role)) note(`${where} step "${st.name}": role "${st.role}" is not defined in the pool's roles (${[...roles].join(', ') || 'none'})`);
     if (!st.actions || st.actions.length === 0) note(`${where} step "${st.name}" has no actions (a step needs at least one button)`);
 
@@ -447,6 +475,7 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
     const actionNames = new Set<string>();
 
     for (const a of st.actions ?? []) {
+      checkKeys('action', `${where} step "${st.name}" action "${a.name}"`, a);
       if (!a.name) note(`${where} step "${st.name}": an action has no name`);
       if (actionNames.has(a.name)) note(`${where} step "${st.name}": action "${a.name}" appears twice`);
 
@@ -470,6 +499,7 @@ function validatePool(pool: PoolSpec, allPools: PoolSpec[]): void {
 
 function checkField(where: string, f: FieldSpec, inTable: boolean): void {
   checkName(`${where}: field name`, f.name);
+  checkKeys('field', `${where} field "${f.name}"`, f);
 
   const type = typeOf(f);
 
@@ -1115,6 +1145,7 @@ function validateReports(spec: ProcessSpec): void {
   const seen = new Set<string>();
 
   for (const r of spec.reports ?? []) {
+    checkKeys('report', `report "${r.name}"`, r);
     if (!r.name) note('a report has no name');
     if (seen.has(r.name)) note(`report "${r.name}" is defined twice`);
 
@@ -1130,7 +1161,12 @@ function validateReports(spec: ProcessSpec): void {
 
     const names = new Set(['Number', 'Start', 'State', 'Days']);
 
+    const source = poolNames.get(r.source);
+    const data = new Set(source ? (source.rowFields ?? sectionsOf(source).flatMap((x) => x.fields ?? [])).map((f) => f.name) : []);
+
     for (const c of r.columns ?? []) {
+      if (source && c.xpath && /^[A-Za-z_][\w.-]*(\/|$)/.test(c.xpath) && !data.has(c.xpath.split('/')[0])) note(`report "${r.name}" column "${c.name}": "${c.xpath}" is not data of pool "${r.source}" (fields: ${[...data].join(', ')}); the column would stay empty`);
+
       checkName(`report "${r.name}" column name`, c.name);
 
       if (names.has(c.name)) note(`report "${r.name}": column "${c.name}" appears twice (Number, Start, State, Days are added automatically)`);
@@ -1207,6 +1243,7 @@ export function buildProcessXml(spec: ProcessSpec, seed: string): string {
     }
   }
 
+  checkKeys('spec', 'spec', spec);
   attempt(() => validateReports(spec));
 
   if (found.length > 0) {
